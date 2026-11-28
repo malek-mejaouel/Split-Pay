@@ -1,0 +1,27 @@
+# Local development profile: Swagger-driven testing without Keycloak, Eureka or wallet-service.
+# Activate with: -Dspring.profiles.active=dev  (or SPRING_PROFILES_ACTIVE=dev)
+#
+# NOTE: account-db is published by docker-compose.infra.yml on host port 5441 (not 5432).
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5441}/${DB_NAME:account_db}
+    username: ${DB_USER:splitpay}
+    password: ${DB_PASSWORD:splitpay_dev_password}
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+
+eureka:
+  client:
+    enabled: false
+
+splitpay:
+  wallet:
+    stub: true
+
+logging:
+  level:
+    tn.esprit.splitpay.user: DEBUG

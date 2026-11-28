@@ -1,0 +1,83 @@
+# account-service (MS1) - default profile == production behaviour.
+# Every secret comes from the environment; never hardcode credentials here.
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: user-service
+
+  # Config Server is optional: the service starts even when it is unreachable.
+  config:
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:account_db}
+    username: ${DB_USER:splitpay}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    # Schema-first: the SQL script owns the schema, Hibernate only validates it.
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        # A broker outage must not stop the API: the listener just retries later.
+        missing-queues-fatal: false
+
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 3000
+            logger-level: basic
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://localhost:8761/eureka}
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+splitpay:
+  security:
+    # JWT validation (default profile). The dev profile replaces this entirely.
+    issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/splitpay}
+  events:
+    exchange: splitpay.events
+    queue: account.queue
+    dead-letter-exchange: splitpay.events.dlx
+    dead-letter-queue: account.queue.dlq
+    # Value written in the "producer" field of every published envelope.
+    producer: account-service
+  wallet:
+    # When true, a local stub replaces the wallet-service Feign call (dev only).
+    stub: false
