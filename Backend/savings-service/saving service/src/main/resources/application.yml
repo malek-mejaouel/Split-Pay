@@ -13,7 +13,7 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
     show-sql: true
     properties:
@@ -28,6 +28,7 @@ spring:
     password: guest
     listener:
       simple:
+        auto-startup: false
         retry:
           enabled: true
           initial-interval: 2000ms
@@ -77,17 +78,8 @@ resilience4j:
 
 # ===== Configuration metier =====
 savings:
-  rabbitmq:
-    exchange: splitpay.events
-    queue: savings.queue
-    routing-key: wallet.debited
-    dead-letter-exchange: splitpay.events.dlx
-    dead-letter-queue: savings.queue.dlq
-    dead-letter-routing-key: savings.dead
   goal:
-    max-in-progress-per-account: 10
-  roundup:
-    retry-delay-ms: 60000
+    max-in-progress-per-user: 10
 
 springdoc:
   api-docs:
@@ -97,6 +89,9 @@ springdoc:
     operations-sorter: method
 
 management:
+  health:
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:

@@ -50,7 +50,7 @@ class GoalCreateRequestValidationTest {
                 arguments("name null", new GoalCreateRequest(null, validAmount, future), "name"),
                 arguments("name vide", new GoalCreateRequest("    ", validAmount, future), "name"),
                 arguments("name trop court", new GoalCreateRequest("ab", validAmount, future), "name"),
-                arguments("name trop long", new GoalCreateRequest("a".repeat(51), validAmount, future), "name"),
+                arguments("name trop long", new GoalCreateRequest("a".repeat(101), validAmount, future), "name"),
                 arguments("name avec balise HTML",
                         new GoalCreateRequest("Voyage <script>", validAmount, future), "name"),
                 arguments("name avec caractere interdit",
@@ -63,10 +63,7 @@ class GoalCreateRequestValidationTest {
                 arguments("targetAmount 3 decimales",
                         new GoalCreateRequest("Voyage a Paris", new BigDecimal("10.005"), future), "targetAmount"),
                 arguments("targetAmount trop grand",
-                        new GoalCreateRequest("Voyage a Paris", new BigDecimal("1000000.01"), future), "targetAmount"),
-                arguments("deadline null", new GoalCreateRequest("Voyage a Paris", validAmount, null), "deadline"),
-                arguments("deadline passee",
-                        new GoalCreateRequest("Voyage a Paris", validAmount, LocalDate.now().minusDays(1)), "deadline")
+                        new GoalCreateRequest("Voyage a Paris", new BigDecimal("1000000.01"), future), "targetAmount")
         );
     }
 

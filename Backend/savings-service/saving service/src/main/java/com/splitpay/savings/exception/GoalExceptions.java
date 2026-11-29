@@ -16,10 +16,10 @@ public final class GoalExceptions {
                 "L'objectif " + goalId + " n'est plus modifiable (statut different de IN_PROGRESS).");
     }
 
-    /** Un objectif portant le meme nom existe deja pour ce compte. */
+    /** Un objectif portant le meme nom existe deja pour cet utilisateur. */
     public static ConflictException nameDuplicate(String name) {
         return new ConflictException(ErrorCode.GOAL_NAME_DUPLICATE,
-                "Un objectif nomme '" + name + "' existe deja pour ce compte.");
+                "Un objectif nomme '" + name + "' existe deja pour cet utilisateur.");
     }
 
     /** Nombre maximum d'objectifs en cours atteint. */

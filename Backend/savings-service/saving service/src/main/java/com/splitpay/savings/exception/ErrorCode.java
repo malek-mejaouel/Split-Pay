@@ -17,6 +17,7 @@ public enum ErrorCode {
     GOAL_NAME_DUPLICATE,
     GOAL_LIMIT_REACHED,
     TARGET_BELOW_CURRENT,
+    CONTRIBUTION_NOT_EDITABLE,
     INVALID_AMOUNT,
     DATA_CONFLICT,
     INTERNAL_ERROR;
@@ -25,7 +26,8 @@ public enum ErrorCode {
         return switch (this) {
             case RESOURCE_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
-            case GOAL_NOT_EDITABLE, GOAL_NAME_DUPLICATE, GOAL_LIMIT_REACHED, DATA_CONFLICT -> HttpStatus.CONFLICT;
+            case GOAL_NOT_EDITABLE, GOAL_NAME_DUPLICATE, GOAL_LIMIT_REACHED,
+                    CONTRIBUTION_NOT_EDITABLE, DATA_CONFLICT -> HttpStatus.CONFLICT;
             case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
             default -> HttpStatus.BAD_REQUEST;
         };

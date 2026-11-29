@@ -10,7 +10,6 @@ public final class Money {
 
     public static final int SCALE = 2;
     public static final BigDecimal ZERO = new BigDecimal("0.00");
-    public static final BigDecimal DEFAULT_ROUND_UP_STEP = new BigDecimal("1.00");
 
     private Money() {
     }

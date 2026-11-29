@@ -5,16 +5,20 @@ import com.splitpay.savings.dto.GoalCreateRequest;
 import com.splitpay.savings.dto.GoalResponse;
 import com.splitpay.savings.dto.GoalUpdateRequest;
 import com.splitpay.savings.dto.PageResponse;
+import com.splitpay.savings.entity.ContributionStatus;
 import com.splitpay.savings.entity.GoalStatus;
-import com.splitpay.savings.entity.SavingsAccount;
+import com.splitpay.savings.entity.SavingsContribution;
 import com.splitpay.savings.entity.SavingsGoal;
 import com.splitpay.savings.exception.BadRequestException;
+import com.splitpay.savings.exception.ConflictException;
 import com.splitpay.savings.exception.ErrorCode;
 import com.splitpay.savings.exception.GoalExceptions;
 import com.splitpay.savings.mapper.SavingsGoalMapper;
+import com.splitpay.savings.repository.SavingsContributionRepository;
 import com.splitpay.savings.repository.SavingsGoalRepository;
 import com.splitpay.savings.util.Money;
 import com.splitpay.savings.util.SortSupport;
+import java.time.LocalDateTime;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
@@ -28,8 +32,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Objectifs d'epargne : CRUD et regles metier.
- * Toutes les operations sont limitees au compte de l'utilisateur connecte (sinon 404).
+ * Gestion des objectifs d'epargne appartenant a l'utilisateur authentifie.
  */
 @Service
 @RequiredArgsConstructor
@@ -38,11 +41,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class SavingsGoalService {
 
     /** Champs de tri autorises (liste blanche). */
-    public static final Set<String> SORTABLE_FIELDS = Set.of("deadline", "targetAmount", "status");
+    public static final Set<String> SORTABLE_FIELDS =
+            Set.of("createdAt", "deadline", "name", "targetAmount", "status");
 
     private final SavingsGoalRepository goalRepository;
+    private final SavingsContributionRepository contributionRepository;
     private final SavingsGoalMapper goalMapper;
-    private final SavingsAccountService accountService;
     private final SavingsProperties properties;
 
     /* ===================== Commandes ===================== */
@@ -52,27 +56,27 @@ public class SavingsGoalService {
         String name = trimAndValidateName(request.name());
         validateTargetAmount(request.targetAmount());
 
-        SavingsAccount account = accountService.findOrCreateEntity(userId);
-        int maxGoals = properties.getGoal().getMaxInProgressPerAccount();
-
-        long inProgress = goalRepository.countByAccountIdAndStatus(account.getId(), GoalStatus.IN_PROGRESS);
+        int maxGoals = properties.getGoal().getMaxInProgressPerUser();
+        long inProgress = goalRepository.countByUserIdAndStatus(userId, GoalStatus.IN_PROGRESS);
         if (inProgress >= maxGoals) {
             throw GoalExceptions.limitReached(maxGoals);
         }
-        if (goalRepository.existsByAccountIdAndNameIgnoreCase(account.getId(), name)) {
+        if (goalRepository.existsByUserIdAndNameIgnoreCase(userId, name)) {
             throw GoalExceptions.nameDuplicate(name);
         }
 
-        SavingsGoal goal = goalMapper.toEntity(request);
-        goal.setAccountId(account.getId());
-        goal.setName(name);
-        goal.setTargetAmount(Money.normalize(request.targetAmount()));
-        goal.setCurrentAmount(Money.ZERO);
-        goal.setStatus(GoalStatus.IN_PROGRESS);
-
+        SavingsGoal goal = SavingsGoal.builder()
+                .userId(userId)
+                .name(name)
+                .description(normalizeDescription(request.description()))
+                .targetAmount(Money.normalize(request.targetAmount()))
+                .deadline(request.deadline())
+                .status(GoalStatus.IN_PROGRESS)
+                .createdAt(LocalDateTime.now())
+                .build();
         SavingsGoal saved = goalRepository.save(goal);
-        log.info("Objectif {} cree pour le compte {}", saved.getId(), account.getId());
-        return goalMapper.toResponse(saved);
+        log.info("Objectif {} cree pour l'utilisateur {}", saved.getId(), userId);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -84,18 +88,20 @@ public class SavingsGoalService {
         if (goal.getStatus() != GoalStatus.IN_PROGRESS) {
             throw GoalExceptions.notEditable(goalId);
         }
-        if (request.targetAmount().compareTo(goal.getCurrentAmount()) < 0) {
+        BigDecimal currentAmount = currentAmount(goal.getId());
+        if (request.targetAmount().compareTo(currentAmount) < 0) {
             throw GoalExceptions.targetBelowCurrent();
         }
-        if (goalRepository.existsByAccountIdAndNameIgnoreCaseAndIdNot(goal.getAccountId(), name, goalId)) {
+        if (goalRepository.existsByUserIdAndNameIgnoreCaseAndIdNot(userId, name, goalId)) {
             throw GoalExceptions.nameDuplicate(name);
         }
 
         goal.setName(name);
+        goal.setDescription(normalizeDescription(request.description()));
         goal.setTargetAmount(Money.normalize(request.targetAmount()));
         goal.setDeadline(request.deadline());
-
-        return goalMapper.toResponse(goalRepository.save(goal));
+        updateGoalStatus(goal, currentAmount);
+        return toResponse(goalRepository.save(goal));
     }
 
     /** Suppression logique : passage du statut a CANCELLED. */
@@ -106,6 +112,8 @@ public class SavingsGoalService {
             return;
         }
         goal.setStatus(GoalStatus.CANCELLED);
+        contributionRepository.findByGoalIdAndStatus(goalId, ContributionStatus.PENDING)
+                .forEach(contribution -> contribution.setStatus(ContributionStatus.CANCELLED));
         goalRepository.save(goal);
         log.info("Objectif {} annule (suppression logique)", goalId);
     }
@@ -118,33 +126,44 @@ public class SavingsGoalService {
      */
     public PageResponse<GoalResponse> listGoals(UUID userId, GoalStatus status, int page, int size,
                                                 String sort, String direction) {
-        SavingsAccount account = accountService.findByUserId(userId).orElse(null);
-        if (account == null) {
-            return new PageResponse<>(List.of(), page, size, 0L, 0, true);
-        }
         Pageable pageable = PageRequest.of(page, size, SortSupport.resolve(sort, direction, SORTABLE_FIELDS));
         Page<SavingsGoal> result = (status == null)
-                ? goalRepository.findByAccountIdAndStatusNot(account.getId(), GoalStatus.CANCELLED, pageable)
-                : goalRepository.findByAccountIdAndStatus(account.getId(), status, pageable);
-        return PageResponse.of(result, goalMapper::toResponse);
+                ? goalRepository.findByUserIdAndStatusNot(userId, GoalStatus.CANCELLED, pageable)
+                : goalRepository.findByUserIdAndStatus(userId, status, pageable);
+        return PageResponse.of(result, this::toResponse);
     }
 
     public GoalResponse getGoal(UUID userId, UUID goalId) {
-        return goalMapper.toResponse(loadOwnedGoal(userId, goalId));
+        return toResponse(loadOwnedGoal(userId, goalId));
     }
 
     /* ===================== Helpers ===================== */
 
     /**
-     * Charge un objectif en verifiant qu'il appartient bien au compte de l'utilisateur :
+     * Charge un objectif en verifiant qu'il appartient a l'utilisateur :
      * un objectif d'un autre utilisateur est traite comme inexistant (404, jamais 403).
      */
-    private SavingsGoal loadOwnedGoal(UUID userId, UUID goalId) {
-        UUID accountId = accountService.findByUserId(userId)
-                .map(SavingsAccount::getId)
+    public SavingsGoal loadOwnedGoal(UUID userId, UUID goalId) {
+        return goalRepository.findByIdAndUserId(goalId, userId)
                 .orElseThrow(() -> GoalExceptions.notFound(goalId));
-        return goalRepository.findByIdAndAccountId(goalId, accountId)
-                .orElseThrow(() -> GoalExceptions.notFound(goalId));
+    }
+
+    private GoalResponse toResponse(SavingsGoal goal) {
+        BigDecimal saved = currentAmount(goal.getId());
+        updateGoalStatus(goal, saved);
+        return goalMapper.toResponse(goal, saved);
+    }
+
+    private BigDecimal currentAmount(UUID goalId) {
+        BigDecimal total = contributionRepository.sumAmountByGoalIdAndStatus(goalId, ContributionStatus.COMPLETED);
+        return total == null ? Money.ZERO : Money.normalize(total);
+    }
+
+    private void updateGoalStatus(SavingsGoal goal, BigDecimal saved) {
+        if (goal.getStatus() != GoalStatus.CANCELLED) {
+            goal.setStatus(saved.compareTo(goal.getTargetAmount()) >= 0
+                    ? GoalStatus.REACHED : GoalStatus.IN_PROGRESS);
+        }
     }
 
     /** Trim automatique puis revalidation metier du nom. */
@@ -154,6 +173,13 @@ public class SavingsGoalService {
             throw new BadRequestException(ErrorCode.VALIDATION_ERROR, "Le nom de l'objectif est obligatoire.");
         }
         return name;
+    }
+
+    private String normalizeDescription(String description) {
+        if (description == null || description.isBlank()) {
+            return null;
+        }
+        return description.trim();
     }
 
     /** Revalidation metier du montant cible. */

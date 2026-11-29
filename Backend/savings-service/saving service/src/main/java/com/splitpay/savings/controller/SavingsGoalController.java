@@ -43,7 +43,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/savings/goals")
 @Validated
 @RequiredArgsConstructor
-@Tag(name = "Objectifs d'epargne", description = "Gestion des objectifs de l'utilisateur connecte")
+@Tag(name = "Objectifs d'epargne", description = "Gestion des objectifs de l'utilisateur authentifie")
 @SecurityRequirement(name = "bearerAuth")
 public class SavingsGoalController {
 
@@ -52,8 +52,8 @@ public class SavingsGoalController {
 
     @PostMapping
     @Operation(summary = "Creer un objectif",
-            description = "currentAmount=0.00 et status=IN_PROGRESS. Maximum 10 objectifs en cours par compte, "
-                    + "nom unique (casse ignoree) par compte.")
+            description = "Le proprietaire est determine depuis le JWT. La progression est calculee "
+                    + "a partir des contributions au statut COMPLETED.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Objectif cree",
                     content = @Content(schema = @Schema(implementation = GoalResponse.class))),
@@ -71,7 +71,7 @@ public class SavingsGoalController {
     @GetMapping
     @Operation(summary = "Lister mes objectifs (pagine)",
             description = "Sans filtre de statut, les objectifs CANCELLED sont exclus. "
-                    + "Champs de tri autorises : deadline, targetAmount, status.")
+                    + "Champs de tri autorises : createdAt, deadline, name, targetAmount, status.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Liste paginee"),
             @ApiResponse(responseCode = "400", description = "Parametres invalides",

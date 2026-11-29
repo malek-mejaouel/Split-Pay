@@ -1,27 +1,23 @@
 package com.splitpay.savings.mapper;
 
-import com.splitpay.savings.dto.GoalCreateRequest;
 import com.splitpay.savings.dto.GoalResponse;
-import com.splitpay.savings.dto.GoalUpdateRequest;
 import com.splitpay.savings.entity.SavingsGoal;
-import org.mapstruct.Mapper;
-import org.mapstruct.Mapping;
-import org.mapstruct.MappingTarget;
+import java.math.BigDecimal;
+import org.springframework.stereotype.Component;
 
-@Mapper(componentModel = "spring")
-public interface SavingsGoalMapper {
+@Component
+public class SavingsGoalMapper {
 
-    @Mapping(target = "id", ignore = true)
-    @Mapping(target = "accountId", ignore = true)
-    @Mapping(target = "currentAmount", ignore = true)
-    @Mapping(target = "status", ignore = true)
-    SavingsGoal toEntity(GoalCreateRequest request);
-
-    @Mapping(target = "id", ignore = true)
-    @Mapping(target = "accountId", ignore = true)
-    @Mapping(target = "currentAmount", ignore = true)
-    @Mapping(target = "status", ignore = true)
-    void updateEntity(GoalUpdateRequest request, @MappingTarget SavingsGoal goal);
-
-    GoalResponse toResponse(SavingsGoal goal);
+    public GoalResponse toResponse(SavingsGoal goal, BigDecimal currentAmount) {
+        return new GoalResponse(
+                goal.getId(),
+                goal.getUserId(),
+                goal.getName(),
+                goal.getDescription(),
+                goal.getTargetAmount(),
+                currentAmount,
+                goal.getDeadline(),
+                goal.getStatus(),
+                goal.getCreatedAt());
+    }
 }

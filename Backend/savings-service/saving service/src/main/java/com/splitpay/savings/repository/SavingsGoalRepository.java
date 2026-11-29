@@ -12,17 +12,17 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface SavingsGoalRepository extends JpaRepository<SavingsGoal, UUID> {
 
-    Optional<SavingsGoal> findByIdAndAccountId(UUID id, UUID accountId);
+    Optional<SavingsGoal> findByIdAndUserId(UUID id, UUID userId);
 
-    Page<SavingsGoal> findByAccountId(UUID accountId, Pageable pageable);
+    Page<SavingsGoal> findByUserId(UUID userId, Pageable pageable);
 
-    Page<SavingsGoal> findByAccountIdAndStatus(UUID accountId, GoalStatus status, Pageable pageable);
+    Page<SavingsGoal> findByUserIdAndStatus(UUID userId, GoalStatus status, Pageable pageable);
 
-    Page<SavingsGoal> findByAccountIdAndStatusNot(UUID accountId, GoalStatus status, Pageable pageable);
+    Page<SavingsGoal> findByUserIdAndStatusNot(UUID userId, GoalStatus status, Pageable pageable);
 
-    long countByAccountIdAndStatus(UUID accountId, GoalStatus status);
+    long countByUserIdAndStatus(UUID userId, GoalStatus status);
 
-    boolean existsByAccountIdAndNameIgnoreCase(UUID accountId, String name);
+    boolean existsByUserIdAndNameIgnoreCase(UUID userId, String name);
 
-    boolean existsByAccountIdAndNameIgnoreCaseAndIdNot(UUID accountId, String name, UUID id);
+    boolean existsByUserIdAndNameIgnoreCaseAndIdNot(UUID userId, String name, UUID id);
 }

@@ -14,7 +14,6 @@ public class SavingsProperties {
 
     private Rabbit rabbitmq = new Rabbit();
     private Goal goal = new Goal();
-    private RoundUp roundup = new RoundUp();
 
     @Getter
     @Setter
@@ -30,14 +29,7 @@ public class SavingsProperties {
     @Getter
     @Setter
     public static class Goal {
-        /** Nombre maximum d'objectifs IN_PROGRESS par compte. */
-        private int maxInProgressPerAccount = 10;
-    }
-
-    @Getter
-    @Setter
-    public static class RoundUp {
-        /** Delai entre deux tentatives de rejeu des arrondis DEFERRED (ms). */
-        private long retryDelayMs = 60_000L;
+        /** Nombre maximum d'objectifs IN_PROGRESS par utilisateur. */
+        private int maxInProgressPerUser = 10;
     }
 }

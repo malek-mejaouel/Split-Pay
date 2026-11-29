@@ -26,6 +26,7 @@ import com.splitpay.savings.security.CurrentUserProvider;
 import com.splitpay.savings.service.SavingsGoalService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -70,9 +71,8 @@ class SavingsGoalControllerTest {
     @Test
     @DisplayName("POST cree un objectif : 201")
     void create_shouldReturn201() throws Exception {
-        given(goalService.createGoal(eq(USER_ID), any())).willReturn(new GoalResponse(
-                GOAL_ID, "Voyage a Paris", new BigDecimal("1500.00"), new BigDecimal("0.00"),
-                LocalDate.now().plusMonths(3), GoalStatus.IN_PROGRESS));
+        given(goalService.createGoal(eq(USER_ID), any())).willReturn(goalResponse(
+                "Voyage a Paris", "1500.00", "0.00", GoalStatus.IN_PROGRESS));
 
         mockMvc.perform(post("/api/savings/goals")
                         .with(studentJwt())
@@ -100,15 +100,14 @@ class SavingsGoalControllerTest {
                         .content("""
                                 {
                                   "name": "ab",
-                                  "targetAmount": -5.00,
-                                  "deadline": "2020-01-01"
+                                  "targetAmount": -5.00
                                 }
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.path").value("/api/savings/goals"))
                 .andExpect(jsonPath("$.errors[*].field").value(
-                        org.hamcrest.Matchers.hasItems("name", "targetAmount", "deadline")));
+                        org.hamcrest.Matchers.hasItems("name", "targetAmount")));
     }
 
     @Test
@@ -144,9 +143,9 @@ class SavingsGoalControllerTest {
     @DisplayName("GET liste paginee : 200")
     void list_shouldReturn200() throws Exception {
         given(goalService.listGoals(eq(USER_ID), eq(null), eq(0), eq(20), eq(null), eq(null)))
-                .willReturn(new PageResponse<>(List.of(new GoalResponse(GOAL_ID, "Voyage a Paris",
-                        new BigDecimal("1500.00"), new BigDecimal("0.00"), LocalDate.now().plusMonths(3),
-                        GoalStatus.IN_PROGRESS)), 0, 20, 1L, 1, true));
+                .willReturn(new PageResponse<>(List.of(goalResponse(
+                        "Voyage a Paris", "1500.00", "0.00", GoalStatus.IN_PROGRESS)),
+                        0, 20, 1L, 1, true));
 
         mockMvc.perform(get("/api/savings/goals").with(studentJwt()))
                 .andExpect(status().isOk())
@@ -182,10 +181,10 @@ class SavingsGoalControllerTest {
     @Test
     @DisplayName("GET avec champ de tri non autorise : 400 INVALID_SORT_FIELD")
     void list_shouldReturn400WhenSortFieldNotAllowed() throws Exception {
-        given(goalService.listGoals(eq(USER_ID), eq(null), eq(0), eq(20), eq("name"), eq(null)))
-                .willThrow(BadRequestException.invalidSortField("Champ de tri 'name' non autorise."));
+        given(goalService.listGoals(eq(USER_ID), eq(null), eq(0), eq(20), eq("userId"), eq(null)))
+                .willThrow(BadRequestException.invalidSortField("Champ de tri 'userId' non autorise."));
 
-        mockMvc.perform(get("/api/savings/goals").param("sort", "name").with(studentJwt()))
+        mockMvc.perform(get("/api/savings/goals").param("sort", "userId").with(studentJwt()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_SORT_FIELD"));
     }
@@ -195,9 +194,8 @@ class SavingsGoalControllerTest {
     @Test
     @DisplayName("GET detail : 200")
     void getOne_shouldReturn200() throws Exception {
-        given(goalService.getGoal(eq(USER_ID), eq(GOAL_ID))).willReturn(new GoalResponse(GOAL_ID, "Voyage a Paris",
-                new BigDecimal("1500.00"), new BigDecimal("10.00"), LocalDate.now().plusMonths(3),
-                GoalStatus.IN_PROGRESS));
+        given(goalService.getGoal(eq(USER_ID), eq(GOAL_ID))).willReturn(goalResponse(
+                "Voyage a Paris", "1500.00", "10.00", GoalStatus.IN_PROGRESS));
 
         mockMvc.perform(get("/api/savings/goals/{id}", GOAL_ID).with(studentJwt()))
                 .andExpect(status().isOk())
@@ -229,9 +227,8 @@ class SavingsGoalControllerTest {
     @Test
     @DisplayName("PUT modifie un objectif : 200")
     void update_shouldReturn200() throws Exception {
-        given(goalService.updateGoal(eq(USER_ID), eq(GOAL_ID), any())).willReturn(new GoalResponse(GOAL_ID,
-                "Voyage a Rome", new BigDecimal("2000.00"), new BigDecimal("10.00"),
-                LocalDate.now().plusMonths(6), GoalStatus.IN_PROGRESS));
+        given(goalService.updateGoal(eq(USER_ID), eq(GOAL_ID), any())).willReturn(goalResponse(
+                "Voyage a Rome", "2000.00", "10.00", GoalStatus.IN_PROGRESS));
 
         mockMvc.perform(put("/api/savings/goals/{id}", GOAL_ID)
                         .with(studentJwt())
@@ -316,5 +313,10 @@ class SavingsGoalControllerTest {
     private RequestPostProcessor studentJwt() {
         return jwt().jwt(token -> token.subject(USER_ID.toString()))
                 .authorities(new SimpleGrantedAuthority("ROLE_STUDENT"));
+    }
+
+    private GoalResponse goalResponse(String name, String target, String current, GoalStatus status) {
+        return new GoalResponse(GOAL_ID, USER_ID, name, null, new BigDecimal(target), new BigDecimal(current),
+                LocalDate.now().plusMonths(3), status, LocalDateTime.now());
     }
 }

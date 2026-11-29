@@ -5,7 +5,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -18,11 +17,16 @@ public record GoalCreateRequest(
 
         @Schema(description = "Nom de l'objectif", example = "Voyage a Paris")
         @NotBlank(message = "Le nom de l'objectif est obligatoire.")
-        @Size(min = 3, max = 50, message = "Le nom de l'objectif doit contenir entre 3 et 50 caracteres.")
+        @Size(min = 3, max = 100, message = "Le nom de l'objectif doit contenir entre 3 et 100 caracteres.")
         @Pattern(regexp = "^[\\p{L}0-9 '’\\-_.]+$",
                 message = "Le nom de l'objectif contient des caracteres non autorises.")
         @NoHtml
         String name,
+
+        @Schema(description = "Description facultative de l'objectif")
+        @Size(max = 1000, message = "La description ne peut pas depasser 1000 caracteres.")
+        @NoHtml
+        String description,
 
         @Schema(description = "Montant cible", example = "1500.00")
         @NotNull(message = "Le montant cible est obligatoire.")
@@ -31,9 +35,10 @@ public record GoalCreateRequest(
         @Digits(integer = 7, fraction = 2, message = "Le montant cible doit comporter au maximum 7 chiffres et 2 decimales.")
         BigDecimal targetAmount,
 
-        @Schema(description = "Date limite (future)", example = "2027-06-30")
-        @NotNull(message = "La date limite est obligatoire.")
-        @Future(message = "La date limite doit etre dans le futur.")
+        @Schema(description = "Date limite facultative", example = "2027-06-30")
         LocalDate deadline
 ) {
+    public GoalCreateRequest(String name, BigDecimal targetAmount, LocalDate deadline) {
+        this(name, null, targetAmount, deadline);
+    }
 }

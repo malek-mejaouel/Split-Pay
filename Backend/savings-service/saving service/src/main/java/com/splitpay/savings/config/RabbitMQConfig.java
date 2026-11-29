@@ -18,7 +18,6 @@ import org.springframework.context.annotation.Configuration;
  * Configuration RabbitMQ : exchange topic `splitpay.events`, queue durable `savings.queue`
  * avec dead-letter, convertisseur JSON.
  */
-@Configuration
 @RequiredArgsConstructor
 public class RabbitMQConfig {
 
