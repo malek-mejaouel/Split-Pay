@@ -16,7 +16,10 @@ spring:
 
 eureka:
   client:
-    enabled: false
+    # Dev default keeps Eureka off (standalone Swagger testing), but the flag is
+    # overridable so the service can still register when the full stack runs:
+    #   set EUREKA_ENABLED=true  (PowerShell) before starting the app.
+    enabled: ${EUREKA_ENABLED:false}
 
 splitpay:
   wallet:
