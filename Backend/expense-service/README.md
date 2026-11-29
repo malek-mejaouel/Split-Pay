@@ -11,7 +11,7 @@
 Dépenses partagées et parts de chacun (documents imbriqués).
 
 ## Interactions
-- **Appel synchrone (OpenFeign)** : GET account-service `/api/groups/{id}/members`
+- **Appel synchrone (OpenFeign)** : GET user-service (MS1) `/api/groups/{id}/members`
 - **Événements publiés (RabbitMQ)** : `expense.created`, `expense.cancelled`
 - **Événements consommés (RabbitMQ)** : `debt.settled`
 

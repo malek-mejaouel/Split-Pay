@@ -5,7 +5,13 @@
 | **Responsable** | Membre 1 |
 | **Port** | 8081 |
 | **Base de données** | PostgreSQL `account_db` (dédiée à ce service) |
-| **Nom Eureka** | `ACCOUNT-SERVICE` |
+| **Nom Eureka** | `user-service` (valeur de `spring.application.name`) |
+
+> Le dossier s'appelle `account-service`, mais le service s'enregistre sous Eureka avec
+> `spring.application.name=user-service`. C'est cette valeur qui sert partout ailleurs :
+> cible de la Gateway (`lb://USER-SERVICE`), URL d'auto-découverte
+> (`http://localhost:8080/user-service/api/users/me`) et appels Feign des autres services
+> (`@FeignClient(name = "user-service")`).
 
 ## Responsabilités
 Utilisateurs (profil), vérification KYC, groupes de colocation et membres.

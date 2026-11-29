@@ -11,7 +11,7 @@
 Notifications in-app et e-mail issues des événements métier.
 
 ## Interactions
-- **Appel synchrone (OpenFeign)** : GET account-service `/api/users/{id}/contact`
+- **Appel synchrone (OpenFeign)** : GET user-service (MS1) `/api/users/{id}/contact`
 - **Événements publiés (RabbitMQ)** : – (écriture en base)
 - **Événements consommés (RabbitMQ)** : `user.registered`, `kyc.*`, `group.member-added`, `debt.created`, `debt.settled`, `settlement.failed`, `recurring.*`, `goal.reached`, `fraud.alert-raised`
 

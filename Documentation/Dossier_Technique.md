@@ -258,7 +258,7 @@ Pour l'arrondi : le transfert `ROUNDUP` porte l'identifiant de l'événement sou
 ### Routage de la Gateway
 | Chemin | Cible |
 |---|---|
-| `/api/users/**`, `/api/groups/**`, `/api/kyc/**` | `lb://ACCOUNT-SERVICE` |
+| `/api/users/**`, `/api/groups/**`, `/api/kyc/**` | `lb://USER-SERVICE` |
 | `/api/wallets/**` | `lb://WALLET-SERVICE` |
 | `/api/expenses/**` | `lb://EXPENSE-SERVICE` |
 | `/api/debts/**` | `lb://SETTLEMENT-SERVICE` |
@@ -268,6 +268,13 @@ Pour l'arrondi : le transfert `ROUNDUP` porte l'identifiant de l'événement sou
 | `/api/notifications/**` | `lb://NOTIFICATION-SERVICE` |
 
 Les transferts `/api/wallets/transfers` ne sont **pas** routés par la Gateway vers l'extérieur : ils servent aux appels internes entre services.
+
+> **Convention de nommage — à respecter par tous les membres.**
+> Une cible `lb://X` désigne le `spring.application.name` du service sous Eureka, **jamais** le nom du dossier.
+> MS1 est le seul cas où les deux diffèrent : le dossier s'appelle `account-service`, mais le service
+> s'annonce `user-service` (d'où `lb://USER-SERVICE`). Pour MS2 à MS8, le dossier, le nom Eureka et
+> la cible `lb://` portent la même valeur en minuscules (`wallet-service` → `lb://WALLET-SERVICE`, etc.).
+> Les appels Feign doivent donc utiliser `@FeignClient(name = "user-service")` pour joindre MS1.
 
 ### Déploiement
 ![Déploiement](Diagrams/img/30_deploiement_docker.png)
