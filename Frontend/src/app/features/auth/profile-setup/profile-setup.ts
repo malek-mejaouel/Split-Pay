@@ -3,7 +3,6 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '@app/core/services/auth.service';
-import { ToastService } from '@app/core/services/toast.service';
 import { MOCK_CURRENT_USER } from '@app/mock';
 import type { CurrencyCode, CurrencyOption } from '@app/models';
 import { AppAvatarComponent } from '@app/shared/components/avatar/avatar';
@@ -69,8 +68,10 @@ import { environment } from '@env/environment';
 export class ProfileSetupPage {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
-  private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+
+  /** `true` only while the auth layer is mocked (prefilled demo name). */
+  private readonly demoMode = environment.useMockData && !environment.liveUserService;
 
   /** Decorative avatar, mirroring the React `<Avatar i={0} size="lg" />`. */
   protected readonly person = DEMO_PEOPLE[0];
@@ -84,7 +85,7 @@ export class ProfileSetupPage {
 
   protected readonly form = this.fb.nonNullable.group({
     displayName: [
-      environment.useMockData ? MOCK_CURRENT_USER.firstName : '',
+      this.demoMode ? MOCK_CURRENT_USER.firstName : '',
       [Validators.required],
     ],
     currency: ['USD' as CurrencyCode, [Validators.required]],
@@ -114,10 +115,8 @@ export class ProfileSetupPage {
 
     this.auth.completeProfile({ displayName, currency }).subscribe({
       next: () => void this.router.navigateByUrl('/dashboard'),
-      error: () => {
-        this.submitting.set(false);
-        this.toast.error('We could not save your profile. Please try again.');
-      },
+      // The reason (gateway down, invalid payload…) is toasted by the error interceptor.
+      error: () => this.submitting.set(false),
     });
   }
 }

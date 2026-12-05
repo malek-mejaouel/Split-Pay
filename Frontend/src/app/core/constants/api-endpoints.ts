@@ -30,6 +30,8 @@ export const STORAGE_KEYS = {
   refreshToken: 'splitpay.refresh-token',
   user: 'splitpay.user',
   theme: 'splitpay.theme',
+  /** Dev identity sent as the `X-Dev-User` header (replaces the JWT while offline). */
+  identity: 'splitpay.identity',
 } as const;
 
 /** Query-parameter name used to remember where the user wanted to go. */

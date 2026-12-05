@@ -11,7 +11,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { RETURN_URL_PARAM } from '@app/core/constants/api-endpoints';
 import { AuthService } from '@app/core/services/auth.service';
-import { ToastService } from '@app/core/services/toast.service';
 import { MOCK_CURRENT_USER } from '@app/mock';
 import { AppAvatarStackComponent } from '@app/shared/components/avatar-stack/avatar-stack';
 import { AppButtonComponent } from '@app/shared/components/button/button';
@@ -150,12 +149,15 @@ const DEMO_PASSWORD = 'splitpay123';
 export class SignInPage {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
-  private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  /** Prefills the demo credentials so the mock build works out of the box. */
-  protected readonly demoMode = environment.useMockData;
+  /**
+   * `true` only while the auth layer is mocked: the demo credentials are then
+   * prefilled so the offline build works out of the box. With the live
+   * user-service the form starts empty.
+   */
+  protected readonly demoMode = environment.useMockData && !environment.liveUserService;
 
   protected readonly showPassword = signal(false);
   protected readonly submitted = signal(false);
@@ -198,10 +200,8 @@ export class SignInPage {
 
     this.auth.login({ email, password, rememberMe }).subscribe({
       next: () => this.redirectAfterAuth(),
-      error: () => {
-        this.submitting.set(false);
-        this.toast.error('We could not sign you in. Please check your details and try again.');
-      },
+      // The reason (unknown account, gateway down…) is toasted by the error interceptor.
+      error: () => this.submitting.set(false),
     });
   }
 

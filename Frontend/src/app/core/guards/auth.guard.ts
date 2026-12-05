@@ -5,14 +5,15 @@ import { RETURN_URL_PARAM } from '../constants/api-endpoints';
 import { TokenStorageService } from '../services/token-storage.service';
 
 /**
- * Blocks every shell page until a JWT is present, remembering where the user
- * wanted to go so `AuthService` can bounce them back after sign-in.
+ * Blocks every shell page until the user is authenticated — a JWT, or the
+ * `dev` profile identity — remembering where the user wanted to go so
+ * `AuthService` can bounce them back after sign-in.
  */
 export const authGuard: CanActivateFn = (_route, state) => {
   const storage = inject(TokenStorageService);
   const router = inject(Router);
 
-  if (storage.token() !== null) {
+  if (storage.identity() !== null || storage.token() !== null) {
     return true;
   }
 
@@ -26,5 +27,7 @@ export const guestGuard: CanActivateFn = () => {
   const storage = inject(TokenStorageService);
   const router = inject(Router);
 
-  return storage.token() === null ? true : router.createUrlTree(['/dashboard']);
+  return storage.identity() === null && storage.token() === null
+    ? true
+    : router.createUrlTree(['/dashboard']);
 };

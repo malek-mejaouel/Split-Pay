@@ -76,6 +76,8 @@ splitpay:
   events:
     exchange: splitpay.events
     queue: account.queue
+    # Second queue, bound to goal.reached (published by savings-service).
+    savings-queue: account.savings.queue
     dead-letter-exchange: splitpay.events.dlx
     dead-letter-queue: account.queue.dlq
     # Value written in the "producer" field of every published envelope.

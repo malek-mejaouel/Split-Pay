@@ -10,6 +10,7 @@ public final class EventTypes {
 
     /** Consumed, not published. */
     public static final String WALLET_CREATED = "wallet.created";
+    public static final String GOAL_REACHED = "goal.reached";
 
     private EventTypes() {
     }

@@ -1,0 +1,14 @@
+package com.splitpay.savings.messaging;
+
+/** Cles de routing utilisees sur l'exchange topic {@code splitpay.events}. */
+public final class EventTypes {
+
+    /** Publie par le user-service, consomme ici. */
+    public static final String USER_REGISTERED = "user.registered";
+
+    /** Publie ici, consomme par le user-service. */
+    public static final String GOAL_REACHED = "goal.reached";
+
+    private EventTypes() {
+    }
+}

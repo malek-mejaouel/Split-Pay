@@ -1,0 +1,424 @@
+<app-page-header
+  eyebrow="FUTURE YOU SAYS THANKS"
+  title="Savings goals"
+  subtitle="Track every goal and the contributions that fund it."
+>
+  <button appButton icon="plus" (click)="openCreate()">New goal</button>
+</app-page-header>
+
+<!-- Filters: search / status / sort / direction -->
+<section appCard class="savings-toolbar">
+  <label class="savings-search">
+    <app-icon name="search" [size]="18" />
+    <input
+      type="search"
+      placeholder="Search goals by name…"
+      [value]="search()"
+      (input)="onSearch($event)"
+    />
+  </label>
+
+  <label class="savings-field">
+    <span>Status</span>
+    <select [value]="statusFilter()" (change)="onStatusChange($event)">
+      <option value="ALL">All statuses</option>
+      <option value="IN_PROGRESS">In progress</option>
+      <option value="REACHED">Reached</option>
+      <option value="CANCELLED">Cancelled</option>
+    </select>
+  </label>
+
+  <label class="savings-field">
+    <span>Sort by</span>
+    <select [value]="sort()" (change)="onSortChange($event)">
+      <option value="createdAt">Created</option>
+      <option value="deadline">Deadline</option>
+      <option value="name">Name</option>
+      <option value="targetAmount">Target</option>
+      <option value="status">Status</option>
+    </select>
+  </label>
+
+  <button appButton variant="secondary" (click)="toggleDirection()">
+    {{ direction() === 'asc' ? 'Ascending' : 'Descending' }}
+  </button>
+</section>
+
+@if (loading()) {
+  <app-skeleton />
+} @else if (error()) {
+  <app-error-state
+    title="We couldn’t load your savings goals"
+    message="Your money is safe. Try again."
+    [retryable]="true"
+    (retried)="reload()"
+  />
+} @else {
+  <!-- Goals data table -->
+  <section appCard class="savings-panel">
+    <div class="savings-panel-head">
+      <strong>{{ totalElements() }} {{ totalElements() === 1 ? 'goal' : 'goals' }}</strong>
+      <span>Page {{ page() + 1 }} of {{ pageCount() }}</span>
+    </div>
+
+    @if (visibleGoals().length === 0) {
+      <app-empty-state
+        emoji="🎯"
+        title="No goals to show"
+        message="Create a goal, or clear the filters to see the ones you already have."
+        actionLabel="New goal"
+        (actioned)="openCreate()"
+      />
+    } @else {
+      <div class="savings-list">
+        <div class="savings-list-head">
+          <span>Goal</span>
+          <span>Progress</span>
+          <span>Deadline</span>
+          <span>Status</span>
+          <span class="savings-col-actions">Actions</span>
+        </div>
+
+        @for (goal of visibleGoals(); track goal.id) {
+          <article class="savings-row">
+            <div class="savings-goal">
+              <strong>{{ goal.name }}</strong>
+              <small>{{ goal.description || 'No description' }}</small>
+            </div>
+
+            <div class="savings-progress">
+              <div class="goal-numbers">
+                <strong>{{ money(goal.currentAmount) }}</strong>
+                <span>of {{ money(goal.targetAmount) }}</span>
+              </div>
+              <div class="goal-bar"><i [style.width.%]="percent(goal)"></i></div>
+              <small>{{ percent(goal) }}% funded</small>
+            </div>
+
+            <div class="savings-deadline">
+              <app-icon name="calendar" [size]="16" />
+              {{ deadlineLabel(goal.deadline) }}
+            </div>
+
+            <span appTag [tone]="statusTone(goal.status)">{{ statusLabel(goal.status) }}</span>
+
+            <div class="savings-actions">
+              <button
+                appButton
+                variant="ghost"
+                icon="target"
+                aria-label="Contributions"
+                (click)="openContributions(goal)"
+              ></button>
+              <button
+                appButton
+                variant="ghost"
+                icon="edit"
+                aria-label="Edit goal"
+                [disabled]="goal.status === 'CANCELLED'"
+                (click)="openEdit(goal)"
+              ></button>
+              <button
+                appButton
+                variant="ghost"
+                icon="close"
+                aria-label="Cancel goal"
+                [disabled]="goal.status === 'CANCELLED'"
+                (click)="askDelete(goal)"
+              ></button>
+            </div>
+          </article>
+        }
+      </div>
+
+      <div class="savings-pagination">
+        <button appButton variant="secondary" [disabled]="page() === 0" (click)="prevPage()">
+          Previous
+        </button>
+        <span>Page {{ page() + 1 }} / {{ pageCount() }}</span>
+        <button appButton variant="secondary" [disabled]="lastPage()" (click)="nextPage()">
+          Next
+        </button>
+      </div>
+    }
+  </section>
+
+  <!-- Round-ups: no backend endpoint yet, still served by the mock layer -->
+  @if (roundUp(); as ru) {
+    <div class="savings-grid">
+      <section appCard class="roundup-card">
+        <div class="goal-main-head">
+          <div>
+            <span class="eyebrow">ROUND-UPS · {{ monthLabel() }}</span>
+            <h2 class="roundup-total">{{ money(ru.monthTotal) }}</h2>
+            <p>saved by rounding up {{ ru.multiplier }}×</p>
+          </div>
+        </div>
+
+        <div class="mini-chart">
+          @for (value of ru.dailySeries; track $index) {
+            <i [style.height]="barHeight(value)"></i>
+          }
+        </div>
+        <div class="chart-labels">
+          <span>{{ chartStart() }}</span>
+          <span>{{ ru.toLabel }}</span>
+        </div>
+
+        <div class="roundup-setting">
+          <span>
+            <strong>Round up every card payment</strong>
+            <small>Spare change lands in your goals</small>
+          </span>
+          <button
+            appSwitch
+            [checked]="roundUpsEnabled()"
+            (checkedChange)="roundUpsEnabled.set($event)"
+          ></button>
+        </div>
+      </section>
+
+      <section appCard class="round-history">
+        <div class="card-heading">
+          <div>
+            <strong>Recent round-ups</strong>
+            <span>Automatic spare change</span>
+          </div>
+        </div>
+
+        @if (history().length === 0) {
+          <app-empty-state
+            emoji="🪙"
+            title="No round-ups yet"
+            message="Round-ups will appear here as you spend."
+          />
+        } @else {
+          @for (entry of history(); track entry.id) {
+            <app-activity-item
+              [emoji]="entry.emoji"
+              [title]="entry.title"
+              [text]="entryText(entry)"
+              [amount]="entryAmount(entry)"
+              tone="positive"
+              [time]="entryTime(entry)"
+            />
+          }
+        }
+      </section>
+    </div>
+  }
+}
+
+<!-- Goal create / edit -->
+@if (formOpen()) {
+  <app-modal (closed)="closeForm()">
+    <form [formGroup]="form" (ngSubmit)="submitForm()">
+      <div class="modal-head">
+        <div>
+          <span>{{ editing() ? 'EDIT GOAL' : 'NEW GOAL' }}</span>
+          <h2>{{ editing() ? 'Update your goal' : 'Create a savings goal' }}</h2>
+        </div>
+        <button type="button" (click)="closeForm()">
+          <app-icon name="close" />
+        </button>
+      </div>
+
+      <div class="expense-form">
+        <label>
+          Goal name
+          <input
+            appInput
+            type="text"
+            formControlName="name"
+            [invalid]="invalid('name')"
+            placeholder="Trip to Japan"
+          />
+          @if (invalid('name')) {
+            <small class="validation">Between 3 and 100 characters.</small>
+          }
+        </label>
+
+        <label>
+          Description
+          <input
+            appInput
+            type="text"
+            formControlName="description"
+            [invalid]="invalid('description')"
+            placeholder="Optional note"
+          />
+        </label>
+
+        <div class="form-grid">
+          <label>
+            Target amount
+            <input
+              appInput
+              type="number"
+              min="1"
+              step="0.01"
+              formControlName="targetAmount"
+              [invalid]="invalid('targetAmount')"
+            />
+            @if (invalid('targetAmount')) {
+              <small class="validation">At least $1.00.</small>
+            }
+          </label>
+          <label>
+            Deadline
+            <input appInput type="date" formControlName="deadline" [invalid]="invalid('deadline')" />
+          </label>
+        </div>
+
+        @if (formError(); as message) {
+          <small class="form-error">{{ message }}</small>
+        }
+      </div>
+
+      <div class="modal-footer">
+        <button appButton variant="ghost" type="button" (click)="closeForm()">Cancel</button>
+        <button appButton type="submit" [disabled]="savingForm()">
+          {{ savingForm() ? 'Saving…' : (editing() ? 'Save changes' : 'Create goal') }}
+        </button>
+      </div>
+    </form>
+  </app-modal>
+}
+
+<!-- Cancel goal confirmation -->
+@if (confirmDelete(); as goal) {
+  <app-modal (closed)="cancelDelete()">
+    <div class="modal-head">
+      <div>
+        <span>CANCEL GOAL</span>
+        <h2>Cancel “{{ goal.name }}”?</h2>
+      </div>
+      <button type="button" (click)="cancelDelete()">
+        <app-icon name="close" />
+      </button>
+    </div>
+
+    <p class="modal-intro">
+      The goal moves to <b>Cancelled</b> and keeps its contribution history. You won’t be able to
+      fund it again.
+    </p>
+
+    <div class="modal-footer">
+      <button appButton variant="ghost" type="button" (click)="cancelDelete()">Keep it</button>
+      <button appButton variant="danger" type="button" [disabled]="deleting()" (click)="confirmDeleteNow()">
+        {{ deleting() ? 'Cancelling…' : 'Cancel goal' }}
+      </button>
+    </div>
+  </app-modal>
+}
+
+<!-- Contributions panel -->
+@if (activeGoal(); as goal) {
+  <app-modal modalClass="contrib-modal" (closed)="closeContributions()">
+    <div class="modal-head">
+      <div>
+        <span>CONTRIBUTIONS</span>
+        <h2>{{ goal.name }}</h2>
+      </div>
+      <button type="button" (click)="closeContributions()">
+        <app-icon name="close" />
+      </button>
+    </div>
+
+    <div class="goal-numbers contrib-summary">
+      <div>
+        <span>SAVED</span>
+        <strong>{{ money(goal.currentAmount) }}</strong>
+      </div>
+      <div>
+        <span>TARGET</span>
+        <strong>{{ money(goal.targetAmount) }}</strong>
+      </div>
+      <div>
+        <span>PROGRESS</span>
+        <strong>{{ percent(goal) }}%</strong>
+      </div>
+    </div>
+
+    <form class="expense-form contrib-form" [formGroup]="contribForm" (ngSubmit)="submitContribution()">
+      <div class="form-grid">
+        <label>
+          Amount
+          <input appInput type="number" min="0.01" step="0.01" formControlName="amount" />
+        </label>
+        <label>
+          Date
+          <input appInput type="date" formControlName="contributionDate" />
+        </label>
+      </div>
+      <label>
+        Note
+        <input appInput type="text" formControlName="description" placeholder="Optional" />
+      </label>
+      <div class="modal-footer contrib-form-actions">
+        @if (editingContribution()) {
+          <button appButton variant="ghost" type="button" (click)="cancelContributionEdit()">
+            Cancel edit
+          </button>
+        }
+        <button appButton type="submit" [disabled]="contribSaving()">
+          {{ editingContribution() ? 'Save contribution' : 'Add contribution' }}
+        </button>
+      </div>
+    </form>
+
+    <div class="contrib-head">
+      <strong>History</strong>
+      <select [value]="contribStatus()" (change)="onContribStatusChange($event)">
+        <option value="ALL">All statuses</option>
+        <option value="PENDING">Pending</option>
+        <option value="COMPLETED">Completed</option>
+        <option value="FAILED">Failed</option>
+        <option value="CANCELLED">Cancelled</option>
+      </select>
+    </div>
+
+    @if (contribLoading()) {
+      <app-skeleton />
+    } @else if (filteredContributions().length === 0) {
+      <app-empty-state
+        emoji="💸"
+        title="No contributions yet"
+        message="Add the first contribution with the form above."
+      />
+    } @else {
+      <div class="contrib-list">
+        @for (item of filteredContributions(); track item.id) {
+          <div class="contrib-row">
+            <div class="contrib-main">
+              <strong>{{ money(item.amount) }}</strong>
+              <small>
+                {{ shortDate(item.contributionDate) }}
+                @if (item.description) {
+                  · {{ item.description }}
+                }
+              </small>
+            </div>
+
+            <span appTag [tone]="contributionTone(item.status)">{{ item.status }}</span>
+
+            <div class="contrib-actions">
+              @if (item.status === 'PENDING') {
+                <button appButton variant="ghost" icon="check" (click)="completeContribution(item)">
+                  Complete
+                </button>
+                <button appButton variant="ghost" icon="edit" (click)="editContribution(item)">
+                  Edit
+                </button>
+                <button appButton variant="ghost" (click)="failContribution(item)">Fail</button>
+              }
+              @if (item.status !== 'CANCELLED') {
+                <button appButton variant="ghost" (click)="cancelContribution(item)">Cancel</button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </app-modal>
+}

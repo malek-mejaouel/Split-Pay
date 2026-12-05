@@ -19,6 +19,21 @@ export const environment = {
    */
   useMockData: true,
 
+  /**
+   * When `true`, sign-in / sign-up / profile call the real **user-service**
+   * through the gateway, even while `useMockData` keeps the other modules on
+   * the mock layer. The `dev` profile identifies the caller with the
+   * `X-Dev-User` header, so the email typed in the forms becomes the identity.
+   */
+  liveUserService: true,
+
+  /**
+   * When `true`, the savings CRUD (goals + contributions) calls the real
+   * **savings-service** through the gateway, while the round-ups card — which
+   * the service does not expose yet — stays on the mock layer.
+   */
+  liveSavingsService: true,
+
   /** Artificial latency (ms) applied to mocked responses, to exercise skeletons. */
   mockLatencyMs: 350,
 
