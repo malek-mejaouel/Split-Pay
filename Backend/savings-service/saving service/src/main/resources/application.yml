@@ -1,17 +1,22 @@
+# savings-service (MS6) - default profile == production behaviour.
+# Every secret comes from the environment; the defaults target the local
+# docker-compose.infra.yml stack so the service runs out of the box.
 server:
-  port: 8086
+  port: ${SERVER_PORT:8086}
 
 spring:
   application:
     name: savings-service
 
+  # savings-db is published by docker-compose.infra.yml on host port 5446.
   datasource:
-    url: jdbc:postgresql://localhost:5432/savings_db
-    username: postgres
-    password: 231JMT7478
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5446}/${DB_NAME:savings_db}
+    username: ${DB_USER:splitpay}
+    password: ${DB_PASSWORD:splitpay_dev_password}
     driver-class-name: org.postgresql.Driver
 
   jpa:
+    # Schema-first: db/init.sql owns the schema, Hibernate only validates it.
     hibernate:
       ddl-auto: validate
     open-in-view: false
@@ -22,13 +27,14 @@ spring:
         format_sql: true
 
   rabbitmq:
-    host: localhost
-    port: 5672
-    username: guest
-    password: guest
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
     listener:
       simple:
-        auto-startup: false
+        # A broker outage must not stop the API: the listener just retries later.
+        missing-queues-fatal: false
         retry:
           enabled: true
           initial-interval: 2000ms
@@ -38,8 +44,10 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          # Keycloak : /realms/<realm>/protocol/openid-connect/certs
-          jwk-set-uri: http://localhost:8080/realms/splitpay/protocol/openid-connect/certs
+          # Keycloak is published on host port 8180 by docker-compose.infra.yml.
+          # jwk-set-uri (unlike issuer-uri) is fetched lazily, so the service
+          # still starts when Keycloak is down.
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/splitpay/protocol/openid-connect/certs}
 
   cloud:
     openfeign:
@@ -54,7 +62,7 @@ spring:
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://localhost:8761/eureka/}
     register-with-eureka: true
     fetch-registry: true
   instance:
@@ -70,9 +78,18 @@ resilience4j:
         failure-rate-threshold: 50
         wait-duration-in-open-state: 10s
         permitted-number-of-calls-in-half-open-state: 3
+      userService:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
   retry:
     instances:
       walletService:
+        max-attempts: 3
+        wait-duration: 500ms
+      userService:
         max-attempts: 3
         wait-duration: 500ms
 
@@ -80,6 +97,20 @@ resilience4j:
 savings:
   goal:
     max-in-progress-per-user: 10
+  kyc:
+    # When false the savings KYC gate is skipped (dev/local testing only).
+    enforcement-enabled: ${KYC_ENFORCEMENT_ENABLED:true}
+  rabbitmq:
+    exchange: splitpay.events
+    queue: savings.queue
+    # Savings consumes user.registered (published by user-service).
+    routing-key: user.registered
+    dead-letter-exchange: splitpay.events.dlx
+    dead-letter-queue: savings.queue.dlq
+    dead-letter-routing-key: savings.dead
+  events:
+    # Value written in the "producer" field of every published envelope.
+    producer: savings-service
 
 springdoc:
   api-docs:

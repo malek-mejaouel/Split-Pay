@@ -10,6 +10,7 @@ import com.splitpay.savings.entity.ContributionStatus;
 import com.splitpay.savings.entity.GoalStatus;
 import com.splitpay.savings.entity.SavingsGoal;
 import com.splitpay.savings.mapper.SavingsGoalMapper;
+import com.splitpay.savings.messaging.EventPublisher;
 import com.splitpay.savings.repository.SavingsContributionRepository;
 import com.splitpay.savings.repository.SavingsGoalRepository;
 import java.math.BigDecimal;
@@ -33,13 +34,19 @@ class SavingsGoalServiceTest {
     @Mock
     private SavingsContributionRepository contributionRepository;
 
+    @Mock
+    private UserGateway userGateway;
+
+    @Mock
+    private EventPublisher eventPublisher;
+
     private SavingsGoalService service;
 
     @BeforeEach
     void setUp() {
         SavingsProperties properties = new SavingsProperties();
         service = new SavingsGoalService(goalRepository, contributionRepository,
-                new SavingsGoalMapper(), properties);
+                new SavingsGoalMapper(), properties, userGateway, eventPublisher);
     }
 
     @Test

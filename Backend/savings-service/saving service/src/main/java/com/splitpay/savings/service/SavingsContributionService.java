@@ -141,9 +141,12 @@ public class SavingsContributionService {
                 goal.getId(), ContributionStatus.COMPLETED);
         BigDecimal total = saved == null ? Money.ZERO : saved;
         if (goal.getStatus() != GoalStatus.CANCELLED) {
+            GoalStatus previousStatus = goal.getStatus();
             goal.setStatus(total.compareTo(goal.getTargetAmount()) >= 0
                     ? GoalStatus.REACHED : GoalStatus.IN_PROGRESS);
             goalRepository.save(goal);
+            // Publie goal.reached (asynchrone vers user-service) si la limite vient d'etre franchie.
+            goalService.publishGoalReachedIfTransitioned(goal, previousStatus);
         }
     }
 

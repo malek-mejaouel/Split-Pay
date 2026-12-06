@@ -24,8 +24,6 @@ import java.net.URI;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -57,25 +55,23 @@ public class SavingsContributionController {
             @ApiResponse(responseCode = "404", description = "Objectif introuvable")
     })
     public ResponseEntity<ContributionResponse> create(
-            @AuthenticationPrincipal Jwt jwt,
             @PathVariable UUID goalId,
             @Valid @RequestBody ContributionCreateRequest request) {
         ContributionResponse created = contributionService.create(
-                currentUserProvider.userId(jwt), goalId, request);
+                currentUserProvider.requireUserId(), goalId, request);
         return ResponseEntity.created(URI.create("/api/savings/contributions/" + created.id())).body(created);
     }
 
     @GetMapping("/api/savings/goals/{goalId}/contributions")
     @Operation(summary = "Lister les contributions d'un objectif")
     public ResponseEntity<PageResponse<ContributionResponse>> list(
-            @AuthenticationPrincipal Jwt jwt,
             @PathVariable UUID goalId,
             @Parameter(description = "Filtre par statut") @RequestParam(required = false) ContributionStatus status,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) String direction) {
-        return ResponseEntity.ok(contributionService.list(currentUserProvider.userId(jwt), goalId,
+        return ResponseEntity.ok(contributionService.list(currentUserProvider.requireUserId(), goalId,
                 status, page, size, sort, direction));
     }
 
@@ -84,8 +80,8 @@ public class SavingsContributionController {
     @ApiResponse(responseCode = "404", description = "Contribution introuvable",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public ResponseEntity<ContributionResponse> get(
-            @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return ResponseEntity.ok(contributionService.get(currentUserProvider.userId(jwt), id));
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(contributionService.get(currentUserProvider.requireUserId(), id));
     }
 
     @PutMapping("/api/savings/contributions/{id}")
@@ -95,10 +91,9 @@ public class SavingsContributionController {
             @ApiResponse(responseCode = "409", description = "Contribution non modifiable")
     })
     public ResponseEntity<ContributionResponse> update(
-            @AuthenticationPrincipal Jwt jwt,
             @PathVariable UUID id,
             @Valid @RequestBody ContributionUpdateRequest request) {
-        return ResponseEntity.ok(contributionService.update(currentUserProvider.userId(jwt), id, request));
+        return ResponseEntity.ok(contributionService.update(currentUserProvider.requireUserId(), id, request));
     }
 
     @PatchMapping("/api/savings/contributions/{id}/status")
@@ -106,11 +101,10 @@ public class SavingsContributionController {
             description = "Une contribution PENDING peut devenir COMPLETED, FAILED ou CANCELLED. "
                     + "Une contribution COMPLETED alimente la progression de l'objectif.")
     public ResponseEntity<ContributionResponse> updateStatus(
-            @AuthenticationPrincipal Jwt jwt,
             @PathVariable UUID id,
             @Valid @RequestBody ContributionStatusRequest request) {
         return ResponseEntity.ok(contributionService.updateStatus(
-                currentUserProvider.userId(jwt), id, request));
+                currentUserProvider.requireUserId(), id, request));
     }
 
     @DeleteMapping("/api/savings/contributions/{id}")
@@ -121,8 +115,8 @@ public class SavingsContributionController {
             @ApiResponse(responseCode = "404", description = "Contribution introuvable"),
             @ApiResponse(responseCode = "409", description = "Seules les contributions en attente sont annulables")
     })
-    public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        contributionService.delete(currentUserProvider.userId(jwt), id);
+    public ResponseEntity<Void> delete(@PathVariable UUID id) {
+        contributionService.delete(currentUserProvider.requireUserId(), id);
         return ResponseEntity.noContent().build();
     }
 }

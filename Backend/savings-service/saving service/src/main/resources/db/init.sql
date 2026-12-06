@@ -52,3 +52,13 @@ CREATE INDEX IF NOT EXISTS idx_savings_contributions_status
 CREATE UNIQUE INDEX IF NOT EXISTS uk_savings_contributions_transaction
     ON savings_contributions (transaction_id)
     WHERE transaction_id IS NOT NULL;
+
+-- Idempotence des evenements RabbitMQ consommes (ex. user.registered publie par
+-- le user-service) : un event_id deja present est ignore, ce qui rend les
+-- redeliveries inoffensives. Meme table cote user-service.
+CREATE TABLE IF NOT EXISTS processed_events (
+    event_id     UUID        NOT NULL,
+    processed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT pk_processed_events PRIMARY KEY (event_id)
+);

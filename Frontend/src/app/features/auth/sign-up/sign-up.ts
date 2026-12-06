@@ -10,7 +10,6 @@ import {
 import { Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '@app/core/services/auth.service';
-import { ToastService } from '@app/core/services/toast.service';
 import { MOCK_CURRENT_USER } from '@app/mock';
 import { AppButtonComponent } from '@app/shared/components/button/button';
 import { AppCardComponent } from '@app/shared/components/card/card';
@@ -122,12 +121,14 @@ const emailFormatValidator: ValidatorFn = (control: AbstractControl): Validation
 export class SignUpPage {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
-  private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+
+  /** `true` only while the auth layer is mocked (prefilled demo name). */
+  private readonly demoMode = environment.useMockData && !environment.liveUserService;
 
   protected readonly form = this.fb.nonNullable.group({
     fullName: [
-      environment.useMockData ? MOCK_CURRENT_USER.fullName : '',
+      this.demoMode ? MOCK_CURRENT_USER.fullName : '',
       [Validators.required, Validators.minLength(2)],
     ],
     email: ['', [Validators.required, Validators.email, emailFormatValidator]],
@@ -162,10 +163,8 @@ export class SignUpPage {
 
     this.auth.register({ fullName, email, password, acceptedTerms }).subscribe({
       next: () => void this.router.navigate(['/auth/profile-setup']),
-      error: () => {
-        this.submitting.set(false);
-        this.toast.error('We could not create your account. Please try again.');
-      },
+      // The reason (email already used, gateway down…) is toasted by the error interceptor.
+      error: () => this.submitting.set(false),
     });
   }
 }

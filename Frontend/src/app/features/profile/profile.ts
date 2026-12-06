@@ -78,7 +78,7 @@ import type { UserStats } from '@app/models';
                 <h2>Personal details</h2>
                 <p>This is how friends recognize you in SplitPay.</p>
               </div>
-              <span appTag tone="green">SAVED LOCALLY</span>
+              <span appTag tone="green">SAVED</span>
             </div>
             <form class="profile-form-grid" [formGroup]="form" (ngSubmit)="save()">
               <label>
@@ -91,7 +91,8 @@ import type { UserStats } from '@app/models';
               </label>
               <label>
                 Email address
-                <input type="email" formControlName="email" />
+                <!-- Owned by user-service: the API refuses to change it. -->
+                <input type="email" formControlName="email" readonly />
               </label>
               <label>
                 Phone number

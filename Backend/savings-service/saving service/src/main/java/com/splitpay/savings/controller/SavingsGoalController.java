@@ -23,8 +23,6 @@ import java.net.URI;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -62,9 +60,8 @@ public class SavingsGoalController {
             @ApiResponse(responseCode = "409", description = "Conflit metier (nom duplique, limite atteinte)",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    public ResponseEntity<GoalResponse> createGoal(@AuthenticationPrincipal Jwt jwt,
-                                                   @Valid @RequestBody GoalCreateRequest request) {
-        GoalResponse created = goalService.createGoal(currentUserProvider.userId(jwt), request);
+    public ResponseEntity<GoalResponse> createGoal(@Valid @RequestBody GoalCreateRequest request) {
+        GoalResponse created = goalService.createGoal(currentUserProvider.requireUserId(), request);
         return ResponseEntity.created(URI.create("/api/savings/goals/" + created.id())).body(created);
     }
 
@@ -78,13 +75,12 @@ public class SavingsGoalController {
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     public ResponseEntity<PageResponse<GoalResponse>> listGoals(
-            @AuthenticationPrincipal Jwt jwt,
             @Parameter(description = "Filtre de statut") @RequestParam(required = false) GoalStatus status,
             @Parameter(description = "Numero de page (0..n)") @RequestParam(defaultValue = "0") @Min(value = 0, message = "Le numero de page doit etre superieur ou egal a 0.") int page,
             @Parameter(description = "Taille de page (1..100)") @RequestParam(defaultValue = "20") @Min(value = 1, message = "La taille de page doit etre superieure ou egale a 1.") @Max(value = 100, message = "La taille de page ne peut pas depasser 100.") int size,
             @Parameter(description = "Champ de tri") @RequestParam(required = false) String sort,
             @Parameter(description = "Direction de tri (asc/desc)") @RequestParam(required = false) String direction) {
-        return ResponseEntity.ok(goalService.listGoals(currentUserProvider.userId(jwt), status, page, size, sort, direction));
+        return ResponseEntity.ok(goalService.listGoals(currentUserProvider.requireUserId(), status, page, size, sort, direction));
     }
 
     @GetMapping("/{id}")
@@ -97,8 +93,8 @@ public class SavingsGoalController {
             @ApiResponse(responseCode = "404", description = "Objectif inexistant ou appartenant a un autre utilisateur",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    public ResponseEntity<GoalResponse> getGoal(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return ResponseEntity.ok(goalService.getGoal(currentUserProvider.userId(jwt), id));
+    public ResponseEntity<GoalResponse> getGoal(@PathVariable UUID id) {
+        return ResponseEntity.ok(goalService.getGoal(currentUserProvider.requireUserId(), id));
     }
 
     @PutMapping("/{id}")
@@ -114,9 +110,9 @@ public class SavingsGoalController {
             @ApiResponse(responseCode = "409", description = "Objectif non modifiable ou nom duplique",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    public ResponseEntity<GoalResponse> updateGoal(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+    public ResponseEntity<GoalResponse> updateGoal(@PathVariable UUID id,
                                                    @Valid @RequestBody GoalUpdateRequest request) {
-        return ResponseEntity.ok(goalService.updateGoal(currentUserProvider.userId(jwt), id, request));
+        return ResponseEntity.ok(goalService.updateGoal(currentUserProvider.requireUserId(), id, request));
     }
 
     @DeleteMapping("/{id}")
@@ -129,8 +125,8 @@ public class SavingsGoalController {
             @ApiResponse(responseCode = "404", description = "Objectif introuvable",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
-    public ResponseEntity<Void> deleteGoal(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        goalService.deleteGoal(currentUserProvider.userId(jwt), id);
+    public ResponseEntity<Void> deleteGoal(@PathVariable UUID id) {
+        goalService.deleteGoal(currentUserProvider.requireUserId(), id);
         return ResponseEntity.noContent().build();
     }
 }

@@ -44,12 +44,34 @@ public class MessagingConfig {
         return QueueBuilder.durable(name).build();
     }
 
+    /**
+     * Second queue, bound to {@code goal.reached} (published by savings-service).
+     * A dedicated queue is required: two {@code @RabbitListener}s sharing one
+     * queue would compete for messages and each could consume (and drop) the
+     * other's event type.
+     */
+    @Bean
+    Queue accountSavingsQueue(@Value("${splitpay.events.savings-queue:account.savings.queue}") String name,
+                              @Value("${splitpay.events.dead-letter-exchange:splitpay.events.dlx}") String deadLetterExchange) {
+        return QueueBuilder.durable(name)
+                .deadLetterExchange(deadLetterExchange)
+                .build();
+    }
+
     @Bean
     Binding accountQueueBinding(@Qualifier("accountQueue") Queue accountQueue,
                                 @Qualifier("splitpayEventsExchange") TopicExchange splitpayEventsExchange) {
         return BindingBuilder.bind(accountQueue)
                 .to(splitpayEventsExchange)
                 .with(EventTypes.WALLET_CREATED);
+    }
+
+    @Bean
+    Binding accountSavingsQueueBinding(@Qualifier("accountSavingsQueue") Queue accountSavingsQueue,
+                                       @Qualifier("splitpayEventsExchange") TopicExchange splitpayEventsExchange) {
+        return BindingBuilder.bind(accountSavingsQueue)
+                .to(splitpayEventsExchange)
+                .with(EventTypes.GOAL_REACHED);
     }
 
     @Bean

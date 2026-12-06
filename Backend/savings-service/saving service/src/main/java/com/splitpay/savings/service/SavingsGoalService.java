@@ -14,6 +14,9 @@ import com.splitpay.savings.exception.ConflictException;
 import com.splitpay.savings.exception.ErrorCode;
 import com.splitpay.savings.exception.GoalExceptions;
 import com.splitpay.savings.mapper.SavingsGoalMapper;
+import com.splitpay.savings.messaging.EventPublisher;
+import com.splitpay.savings.messaging.EventTypes;
+import com.splitpay.savings.messaging.payload.GoalReachedPayload;
 import com.splitpay.savings.repository.SavingsContributionRepository;
 import com.splitpay.savings.repository.SavingsGoalRepository;
 import com.splitpay.savings.util.Money;
@@ -48,11 +51,17 @@ public class SavingsGoalService {
     private final SavingsContributionRepository contributionRepository;
     private final SavingsGoalMapper goalMapper;
     private final SavingsProperties properties;
+    private final UserGateway userGateway;
+    private final EventPublisher eventPublisher;
 
     /* ===================== Commandes ===================== */
 
     @Transactional
     public GoalResponse createGoal(UUID userId, GoalCreateRequest request) {
+        // KYC gate (appel synchrone vers user-service) : aucun objectif ne peut
+        // etre cree tant que le KYC de l'utilisateur n'est pas VALIDATED.
+        userGateway.requireValidatedKyc(userId);
+
         String name = trimAndValidateName(request.name());
         validateTargetAmount(request.targetAmount());
 
@@ -100,7 +109,9 @@ public class SavingsGoalService {
         goal.setDescription(normalizeDescription(request.description()));
         goal.setTargetAmount(Money.normalize(request.targetAmount()));
         goal.setDeadline(request.deadline());
+        GoalStatus previousStatus = goal.getStatus();
         updateGoalStatus(goal, currentAmount);
+        publishGoalReachedIfTransitioned(goal, previousStatus);
         return toResponse(goalRepository.save(goal));
     }
 
@@ -163,6 +174,23 @@ public class SavingsGoalService {
         if (goal.getStatus() != GoalStatus.CANCELLED) {
             goal.setStatus(saved.compareTo(goal.getTargetAmount()) >= 0
                     ? GoalStatus.REACHED : GoalStatus.IN_PROGRESS);
+        }
+    }
+
+    /**
+     * Publie {@code goal.reached} uniquement lorsque le statut bascule effectivement
+     * vers REACHED : un objectif deja atteint ne re-emet pas d'evenement a chaque
+     * lecture ou mise a jour.
+     * <p>
+     * Appele apres le commit (outbox transactionnelle de {@link EventPublisher}).
+     * Expose aux autres services (ex. {@code SavingsContributionService}) pour
+     * centraliser la regle.
+     */
+    public void publishGoalReachedIfTransitioned(SavingsGoal goal, GoalStatus previousStatus) {
+        if (previousStatus != GoalStatus.REACHED && goal.getStatus() == GoalStatus.REACHED) {
+            eventPublisher.publish(EventTypes.GOAL_REACHED, new GoalReachedPayload(
+                    goal.getId(), goal.getUserId(), goal.getTargetAmount()));
+            log.info("Objectif {} atteint par l'utilisateur {}", goal.getId(), goal.getUserId());
         }
     }
 
