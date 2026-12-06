@@ -7,7 +7,7 @@ x-pg: &pg
   restart: unless-stopped
   environment: &pgenv
     POSTGRES_USER: splitpay
-    POSTGRES_PASSWORD: splitpay_dev_password   # développement uniquement : utiliser un .env ensuite
+    POSTGRES_PASSWORD: splitpay_dev_password    # développement uniquement : utiliser un .env ensuite
 
 services:
   account-db:
