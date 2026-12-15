@@ -58,7 +58,8 @@ docker compose -f docker-compose.infra.yml ps
 | account-db | 5441 | PostgreSQL account-service |
 | savings-db | 5446 | PostgreSQL savings-service |
 | notification-db | 5448 | PostgreSQL notification-service |
-| wallet-db / settlement-db / recurring-db / fraud-db | 5442 / 5444 / 5445 / 5447 | Bases des autres MS |
+| settlement-db (MariaDB) | 3306 | settlement-service (utilisateur `settlement` / `settlement`) |
+| wallet-db / recurring-db / fraud-db | 5442 / 5445 / 5447 | Bases des autres MS |
 | expense-db (MongoDB) | 27017 | Base expense-service |
 | redis | 6379 | fraud-service |
 | rabbitmq | 5672 / 15672 | Bus d'événements `splitpay.events` |
@@ -111,7 +112,12 @@ cd "Backend/savings-service/saving service"
 $env:SPRING_PROFILES_ACTIVE="dev,keycloak"
 .\mvnw.cmd spring-boot:run
 
-# 4) API Gateway (en dernier : il lit le registre Eureka)
+# 4) settlement-service (MariaDB 3306 ; "stubs" remplace wallet-service tant qu'il n'existe pas)
+cd Backend/settlement-service
+$env:SPRING_PROFILES_ACTIVE="dev,stubs"; $env:EUREKA_ENABLED="true"
+.\mvnw.cmd spring-boot:run
+
+# 5) API Gateway (en dernier : il lit le registre Eureka)
 cd Backend/api-gateway
 .\mvnw.cmd spring-boot:run
 ```
@@ -122,7 +128,7 @@ cd Backend/api-gateway
 > d'environnement) et échoue au démarrage.
 
 Vérifiez le registre : **http://localhost:8761** doit lister `USER-SERVICE`, `SAVINGS-SERVICE`,
-`API-GATEWAY`.
+`SETTLEMENT-SERVICE`, `API-GATEWAY`.
 
 ---
 
