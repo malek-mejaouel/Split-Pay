@@ -1,5 +1,7 @@
 package tn.esprit.splitpay.settlement.entity;
 
+import java.util.UUID;
+
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -33,7 +35,7 @@ public class Repayment {
     private Debt debt;
 
     @Column(name = "payer_id", nullable = false)
-    private Long payerId;
+    private UUID payerId;
 
     @Column(nullable = false, precision = 12, scale = 3)
     private BigDecimal amount;

@@ -1,34 +1,50 @@
 package tn.esprit.splitpay.settlement.security;
 
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
+import tn.esprit.splitpay.settlement.client.UserClient;
 import tn.esprit.splitpay.settlement.exception.UnauthorizedException;
 
+import java.util.UUID;
+
 /**
- * Who is calling. For now the id comes from the X-User-Id header (set by the Gateway / Postman).
- * Phase 10: switch to Keycloak by reading jwt.getSubject() here; nothing else changes.
+ * Who is calling, as a SplitPay user id (UUID). Same contract as the other services:
+ * <ul>
+ *   <li>Keycloak JWT (default / keycloak profiles): the token subject is resolved to the
+ *       SplitPay profile id through user-service {@code GET /api/users/me};</li>
+ *   <li>dev profile: {@link DevUserFilter} already put the SplitPay id in the authentication name.</li>
+ * </ul>
+ * A user id is never read from a path variable or a request body.
  */
 @Component
 public class CurrentUserProvider {
 
-    public static final String HEADER = "X-User-Id";
+    private final UserClient userClient;
 
-    public Long currentUserId() {
-        ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
-        if (attrs == null) {
-            throw new UnauthorizedException("No HTTP request in context");
+    public CurrentUserProvider(UserClient userClient) {
+        this.userClient = userClient;
+    }
+
+    public UUID currentUserId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication instanceof AnonymousAuthenticationToken) {
+            throw new UnauthorizedException("Authentication is required");
         }
-        HttpServletRequest request = attrs.getRequest();
-        String raw = request.getHeader(HEADER);
-        if (raw == null || raw.isBlank()) {
-            throw new UnauthorizedException("Missing " + HEADER + " header");
+        if (authentication instanceof JwtAuthenticationToken) {
+            var profile = userClient.getCurrentUser();
+            if (profile == null || profile.id() == null) {
+                throw new UnauthorizedException("No SplitPay profile is linked to this identity");
+            }
+            return profile.id();
         }
         try {
-            return Long.valueOf(raw.trim());
-        } catch (NumberFormatException e) {
-            throw new UnauthorizedException("Invalid " + HEADER + " header: " + raw);
+            return UUID.fromString(authentication.getName());
+        } catch (IllegalArgumentException e) {
+            throw new UnauthorizedException("The authenticated user id is not a valid UUID");
         }
     }
 }

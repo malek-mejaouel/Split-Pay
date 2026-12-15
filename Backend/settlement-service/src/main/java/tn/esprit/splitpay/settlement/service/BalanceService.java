@@ -1,5 +1,7 @@
 package tn.esprit.splitpay.settlement.service;
 
+import java.util.UUID;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +24,7 @@ public class BalanceService {
 
     /** My position in a group: total I owe, total owed to me, net = owed to me - I owe. */
     @Transactional(readOnly = true)
-    public BalanceResponse groupBalance(Long userId, Long groupId) {
+    public BalanceResponse groupBalance(UUID userId, UUID groupId) {
         BigDecimal iOwe = debtRepository.sumOwedBy(groupId, userId, OPEN);
         BigDecimal owedToMe = debtRepository.sumOwedTo(groupId, userId, OPEN);
         return new BalanceResponse(groupId, userId, iOwe, owedToMe, owedToMe.subtract(iOwe));

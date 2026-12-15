@@ -1,5 +1,7 @@
 package tn.esprit.splitpay.settlement.client;
 
+import java.util.UUID;
+
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,14 +20,14 @@ public class FraudGateway {
     private boolean enabled;
 
     @CircuitBreaker(name = "fraud", fallbackMethod = "fraudUnavailable")
-    public FraudAuthorizationResponse authorize(Long userId) {
+    public FraudAuthorizationResponse authorize(UUID userId) {
         if (!enabled) {
             return new FraudAuthorizationResponse(userId, true, null);
         }
         return fraudClient.authorization(userId);
     }
 
-    private FraudAuthorizationResponse fraudUnavailable(Long userId, Throwable t) {
+    private FraudAuthorizationResponse fraudUnavailable(UUID userId, Throwable t) {
         log.warn("Fraud check unavailable for user {}, allowing: {}", userId, t.toString());
         return new FraudAuthorizationResponse(userId, true, null);
     }

@@ -37,14 +37,14 @@ public class GroupInsightService {
      * the largest creditor. Gives at most n - 1 transfers per currency. Suggestions only.
      */
     @Transactional(readOnly = true)
-    public SimplificationResponse simplify(Long userId, Long groupId) {
+    public SimplificationResponse simplify(UUID userId, UUID groupId) {
         requireParticipant(userId, groupId);
         List<Debt> open = debtRepository.findByGroupIdAndStatusIn(groupId, OPEN);
 
         // currency -> member -> net (positive = is owed)
-        Map<String, Map<Long, BigDecimal>> nets = new TreeMap<>();
+        Map<String, Map<UUID, BigDecimal>> nets = new TreeMap<>();
         for (Debt d : open) {
-            Map<Long, BigDecimal> net = nets.computeIfAbsent(d.getCurrency(), c -> new TreeMap<>());
+            Map<UUID, BigDecimal> net = nets.computeIfAbsent(d.getCurrency(), c -> new TreeMap<>());
             net.merge(d.getCreditorId(), d.getRemainingAmount(), BigDecimal::add);
             net.merge(d.getDebtorId(), d.getRemainingAmount().negate(), BigDecimal::add);
         }
@@ -59,12 +59,12 @@ public class GroupInsightService {
     }
 
     /** Largest amount first; ties broken by member id so the answer is stable. */
-    static List<SuggestedTransfer> greedyMatch(Map<Long, BigDecimal> net, String currency) {
-        Comparator<Map.Entry<Long, BigDecimal>> largestFirst = Comparator
-                .<Map.Entry<Long, BigDecimal>, BigDecimal>comparing(Map.Entry::getValue).reversed()
+    static List<SuggestedTransfer> greedyMatch(Map<UUID, BigDecimal> net, String currency) {
+        Comparator<Map.Entry<UUID, BigDecimal>> largestFirst = Comparator
+                .<Map.Entry<UUID, BigDecimal>, BigDecimal>comparing(Map.Entry::getValue).reversed()
                 .thenComparing(Map.Entry::getKey);
-        PriorityQueue<Map.Entry<Long, BigDecimal>> creditors = new PriorityQueue<>(largestFirst);
-        PriorityQueue<Map.Entry<Long, BigDecimal>> debtors = new PriorityQueue<>(largestFirst);
+        PriorityQueue<Map.Entry<UUID, BigDecimal>> creditors = new PriorityQueue<>(largestFirst);
+        PriorityQueue<Map.Entry<UUID, BigDecimal>> debtors = new PriorityQueue<>(largestFirst);
         net.forEach((member, amount) -> {
             if (amount.signum() > 0) {
                 creditors.add(new AbstractMap.SimpleEntry<>(member, amount));
@@ -75,8 +75,8 @@ public class GroupInsightService {
 
         List<SuggestedTransfer> transfers = new ArrayList<>();
         while (!creditors.isEmpty() && !debtors.isEmpty()) {
-            Map.Entry<Long, BigDecimal> c = creditors.poll();
-            Map.Entry<Long, BigDecimal> d = debtors.poll();
+            Map.Entry<UUID, BigDecimal> c = creditors.poll();
+            Map.Entry<UUID, BigDecimal> d = debtors.poll();
             BigDecimal amount = c.getValue().min(d.getValue());
             transfers.add(new SuggestedTransfer(d.getKey(), c.getKey(), amount, currency));
             BigDecimal cLeft = c.getValue().subtract(amount);
@@ -95,7 +95,7 @@ public class GroupInsightService {
 
     /** Share of each member's SETTLED debts that were settled on or before the due date. */
     @Transactional(readOnly = true)
-    public ReliabilityResponse reliability(Long userId, Long groupId) {
+    public ReliabilityResponse reliability(UUID userId, UUID groupId) {
         requireParticipant(userId, groupId);
         List<MemberReliability> members = debtRepository.settledStatsByDebtor(groupId).stream()
                 .map(row -> {
@@ -103,14 +103,14 @@ public class GroupInsightService {
                     long onTime = row[2] == null ? 0 : ((Number) row[2]).longValue();
                     BigDecimal score = settled == 0 ? null
                             : BigDecimal.valueOf(onTime * 100L).divide(BigDecimal.valueOf(settled), 1, RoundingMode.HALF_UP);
-                    return new MemberReliability(((Number) row[0]).longValue(), settled, onTime, score);
+                    return new MemberReliability((UUID) row[0], settled, onTime, score);
                 })
                 .sorted(Comparator.comparing(MemberReliability::memberId))
                 .toList();
         return new ReliabilityResponse(groupId, members);
     }
 
-    private void requireParticipant(Long userId, Long groupId) {
+    private void requireParticipant(UUID userId, UUID groupId) {
         if (!debtRepository.isParticipant(groupId, userId)) {
             throw new ForbiddenActionException("Only members with debts in group " + groupId + " can see this");
         }

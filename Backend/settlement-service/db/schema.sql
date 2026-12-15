@@ -1,14 +1,14 @@
--- Settlement-Service schema (MariaDB 10.2.1+ for CHECK constraints)
+-- Settlement-Service schema (MariaDB 10.7+ for the native UUID type)
 CREATE DATABASE IF NOT EXISTS settlement_db
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE settlement_db;
 
 CREATE TABLE IF NOT EXISTS debt (
   id               BIGINT AUTO_INCREMENT PRIMARY KEY,
-  group_id         BIGINT        NOT NULL,
-  expense_id       BIGINT        NULL,
-  creditor_id      BIGINT        NOT NULL,
-  debtor_id        BIGINT        NOT NULL,
+  group_id         UUID          NOT NULL,   -- account-service group id
+  expense_id       VARCHAR(64)   NULL,       -- expense-service id (MongoDB)
+  creditor_id      UUID          NOT NULL,   -- SplitPay user id
+  debtor_id        UUID          NOT NULL,
   original_amount  DECIMAL(12,3) NOT NULL,
   remaining_amount DECIMAL(12,3) NOT NULL,
   currency         CHAR(3)       NOT NULL DEFAULT 'TND',
@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS debt (
 CREATE TABLE IF NOT EXISTS repayment (
   id              BIGINT AUTO_INCREMENT PRIMARY KEY,
   debt_id         BIGINT        NOT NULL,
-  payer_id        BIGINT        NOT NULL,
+  payer_id        UUID          NOT NULL,
   amount          DECIMAL(12,3) NOT NULL,
   payment_date    DATETIME(6)   NOT NULL,
   payment_method  VARCHAR(20)   NOT NULL,

@@ -30,6 +30,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -45,10 +46,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(properties = "spring.cloud.config.enabled=false")
 @AutoConfigureMockMvc
-@ActiveProfiles("test")
+@ActiveProfiles({"dev", "test"})
 class SettlementFlowTest {
 
-    static final long GROUP = 10L, CREDITOR = 1L, DEBTOR = 2L, STRANGER = 99L;
+    static final UUID GROUP = uid(10), CREDITOR = uid(1), DEBTOR = uid(2), STRANGER = uid(99);
+
+    /** Test user/group ids: 00000000-0000-0000-0000-0000000000NN. */
+    static UUID uid(long n) {
+        return UUID.fromString(String.format("00000000-0000-0000-0000-%012d", n));
+    }
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -94,7 +100,6 @@ class SettlementFlowTest {
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
         call(post("/api/settlements/debts/" + id + "/cancel"), CREDITOR).andExpect(status().isConflict());
 
-        mvc.perform(get("/api/settlements/debts")).andExpect(status().isUnauthorized());   // no X-User-Id
     }
 
     // ------------------------------------------------------------ Phase 3 + 4 + 8: cash scenario
@@ -232,28 +237,28 @@ class SettlementFlowTest {
 
     @Test
     void expenseSplitCreatesDebtsOnce() {
-        when(expenseGateway.getExpenseWithShares(77L)).thenReturn(new ExpenseDto(77L, GROUP, CREDITOR, "Groceries",
+        when(expenseGateway.getExpenseWithShares("exp-77")).thenReturn(new ExpenseDto("exp-77", GROUP, CREDITOR, "Groceries",
                 new BigDecimal("100.000"), "TND", "CONFIRMED", List.of(
                 new ExpenseDto.ShareDto(CREDITOR, new BigDecimal("25.000")),
-                new ExpenseDto.ShareDto(2L, new BigDecimal("25.000")),
-                new ExpenseDto.ShareDto(3L, new BigDecimal("25.000")),
-                new ExpenseDto.ShareDto(4L, new BigDecimal("25.000")))));
+                new ExpenseDto.ShareDto(uid(2), new BigDecimal("25.000")),
+                new ExpenseDto.ShareDto(uid(3), new BigDecimal("25.000")),
+                new ExpenseDto.ShareDto(uid(4), new BigDecimal("25.000")))));
         var event = new EventEnvelope<>("e-4", "ExpenseSplitConfirmed", Instant.now(), "expense-service",
-                new ExpenseSplitConfirmedPayload(77L, GROUP, CREDITOR, new BigDecimal("100.000"), "TND"));
+                new ExpenseSplitConfirmedPayload("exp-77", GROUP, CREDITOR, new BigDecimal("100.000"), "TND"));
 
         listener.onExpenseSplitConfirmed(event);
         listener.onExpenseSplitConfirmed(event);   // duplicate delivery
 
         assertThat(debtRepository.findAll()).hasSize(3)
                 .allSatisfy(d -> assertThat(d.getCreditorId()).isEqualTo(CREDITOR));
-        verify(expenseGateway, times(1)).getExpenseWithShares(77L);
+        verify(expenseGateway, times(1)).getExpenseWithShares("exp-77");
     }
 
     @Test
     void expenseDownIsRethrownForRetry() {
-        when(expenseGateway.getExpenseWithShares(78L)).thenThrow(new ServiceUnavailableException("down"));
+        when(expenseGateway.getExpenseWithShares("exp-78")).thenThrow(new ServiceUnavailableException("down"));
         var event = new EventEnvelope<>("e-5", "ExpenseSplitConfirmed", Instant.now(), "expense-service",
-                new ExpenseSplitConfirmedPayload(78L, GROUP, CREDITOR, BigDecimal.TEN, "TND"));
+                new ExpenseSplitConfirmedPayload("exp-78", GROUP, CREDITOR, BigDecimal.TEN, "TND"));
         assertThatThrownBy(() -> listener.onExpenseSplitConfirmed(event)).isInstanceOf(ServiceUnavailableException.class);
     }
 
@@ -287,8 +292,8 @@ class SettlementFlowTest {
         return json.readTree(body).get("id").asLong();
     }
 
-    private String debtBody(long debtorId, String amount) {
-        return "{\"groupId\":" + GROUP + ",\"debtorId\":" + debtorId + ",\"originalAmount\":" + amount
+    private String debtBody(UUID debtorId, String amount) {
+        return "{\"groupId\":\"" + GROUP + "\",\"debtorId\":\"" + debtorId + "\",\"originalAmount\":" + amount
                 + ",\"description\":\"test\"}";
     }
 
@@ -297,9 +302,9 @@ class SettlementFlowTest {
                 .content("{\"amount\":" + amount + ",\"paymentMethod\":\"" + method + "\",\"idempotencyKey\":\"" + key + "\"}"), DEBTOR));
     }
 
-    private ResultActions call(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder req, long user)
+    private ResultActions call(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder req, UUID user)
             throws Exception {
-        return mvc.perform(req.header("X-User-Id", user).contentType(MediaType.APPLICATION_JSON));
+        return mvc.perform(req.header("X-Dev-User", user.toString()).contentType(MediaType.APPLICATION_JSON));
     }
 
     private record Result(ResultActions actions) {

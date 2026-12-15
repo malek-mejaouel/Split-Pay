@@ -1,0 +1,9 @@
+# Local Keycloak-backed auth (used with "dev": SPRING_PROFILES_ACTIVE=dev,keycloak).
+# Enables JWT validation and Eureka registration for the full flow through the API Gateway.
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:true}
+
+logging:
+  level:
+    tn.esprit.splitpay.settlement: INFO

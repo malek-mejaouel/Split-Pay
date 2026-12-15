@@ -1,5 +1,7 @@
 package tn.esprit.splitpay.settlement.dto;
 
+import java.util.UUID;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import tn.esprit.splitpay.settlement.entity.DebtStatus;
 
@@ -11,10 +13,10 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record DebtResponse(
         Long id,
-        Long groupId,
-        Long expenseId,
-        Long creditorId,
-        Long debtorId,
+        UUID groupId,
+        String expenseId,
+        UUID creditorId,
+        UUID debtorId,
         BigDecimal originalAmount,
         BigDecimal remainingAmount,
         BigDecimal payableAmount,

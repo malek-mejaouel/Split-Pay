@@ -1,5 +1,7 @@
 package tn.esprit.splitpay.settlement.service;
 
+import java.util.UUID;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -46,7 +48,7 @@ public class RepaymentService {
      * Not @Transactional on purpose: for WALLET the remote call happens between two short transactions
      * (1: save PENDING, then call Wallet, 2: save transactionId or FAILED).
      */
-    public RepaymentResponse create(Long userId, Long debtId, CreateRepaymentRequest req) {
+    public RepaymentResponse create(UUID userId, Long debtId, CreateRepaymentRequest req) {
         Optional<Repayment> existing = repaymentRepository.findByIdempotencyKey(req.idempotencyKey());
         if (existing.isPresent()) {
             return replay(existing.get(), userId, debtId);
@@ -76,7 +78,7 @@ public class RepaymentService {
         return requestWalletTransfer(saved);
     }
 
-    private Repayment createPending(Long userId, Long debtId, CreateRepaymentRequest req) {
+    private Repayment createPending(UUID userId, Long debtId, CreateRepaymentRequest req) {
         // Bumps the debt @Version: two concurrent repayments cannot both pass the payable check
         Debt debt = debtRepository.findByIdForUpdate(debtId)
                 .orElseThrow(() -> new ResourceNotFoundException("Debt " + debtId + " not found"));
@@ -137,7 +139,7 @@ public class RepaymentService {
         });
     }
 
-    private RepaymentResponse replay(Repayment r, Long userId, Long debtId) {
+    private RepaymentResponse replay(Repayment r, UUID userId, Long debtId) {
         if (!Objects.equals(r.getDebt().getId(), debtId) || !Objects.equals(r.getPayerId(), userId)) {
             throw new InvalidStateException("This idempotencyKey was already used for another repayment");
         }
@@ -147,14 +149,14 @@ public class RepaymentService {
     // ---------------------------------------------------------------- read
 
     @Transactional(readOnly = true)
-    public RepaymentResponse get(Long userId, Long repaymentId) {
+    public RepaymentResponse get(UUID userId, Long repaymentId) {
         Repayment r = loadRepayment(repaymentId);
         DebtService.requireParty(r.getDebt(), userId);
         return DebtMapper.toResponse(r);
     }
 
     @Transactional(readOnly = true)
-    public List<RepaymentResponse> listForDebt(Long userId, Long debtId) {
+    public List<RepaymentResponse> listForDebt(UUID userId, Long debtId) {
         Debt debt = debtService.load(debtId);
         DebtService.requireParty(debt, userId);
         return repaymentRepository.findByDebtIdOrderByPaymentDateDesc(debtId).stream()
@@ -165,7 +167,7 @@ public class RepaymentService {
 
     /** Debtor changes amount/date of a PENDING cash repayment. */
     @Transactional
-    public RepaymentResponse modify(Long userId, Long repaymentId, UpdateRepaymentRequest req) {
+    public RepaymentResponse modify(UUID userId, Long repaymentId, UpdateRepaymentRequest req) {
         Repayment r = loadRepayment(repaymentId);
         Debt debt = debtRepository.findByIdForUpdate(r.getDebt().getId()).orElseThrow();
         DebtService.requireDebtor(debt, userId, "Only the debtor can modify a repayment");
@@ -186,7 +188,7 @@ public class RepaymentService {
 
     /** Debtor cancels a PENDING cash repayment. */
     @Transactional
-    public RepaymentResponse cancel(Long userId, Long repaymentId) {
+    public RepaymentResponse cancel(UUID userId, Long repaymentId) {
         Repayment r = loadRepayment(repaymentId);
         DebtService.requireDebtor(r.getDebt(), userId, "Only the debtor can cancel a repayment");
         requirePendingCash(r, "cancelled");
@@ -196,7 +198,7 @@ public class RepaymentService {
 
     /** Creditor confirms a cash repayment -> COMPLETED. */
     @Transactional
-    public RepaymentResponse confirm(Long userId, Long repaymentId) {
+    public RepaymentResponse confirm(UUID userId, Long repaymentId) {
         Repayment r = loadRepayment(repaymentId);
         DebtService.requireCreditor(r.getDebt(), userId, "Only the creditor can confirm a repayment");
         requirePendingCash(r, "confirmed");
@@ -206,7 +208,7 @@ public class RepaymentService {
 
     /** Creditor rejects a cash repayment -> FAILED (REJECTED_BY_CREDITOR). */
     @Transactional
-    public RepaymentResponse reject(Long userId, Long repaymentId) {
+    public RepaymentResponse reject(UUID userId, Long repaymentId) {
         Repayment r = loadRepayment(repaymentId);
         DebtService.requireCreditor(r.getDebt(), userId, "Only the creditor can reject a repayment");
         requirePendingCash(r, "rejected");

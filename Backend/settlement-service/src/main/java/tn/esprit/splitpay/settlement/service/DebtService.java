@@ -1,5 +1,7 @@
 package tn.esprit.splitpay.settlement.service;
 
+import java.util.UUID;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,7 +47,7 @@ public class DebtService {
 
     /** Manual debt: the caller is the creditor (rule 1). */
     @Transactional
-    public DebtResponse create(Long creditorId, CreateDebtRequest req) {
+    public DebtResponse create(UUID creditorId, CreateDebtRequest req) {
         if (Objects.equals(creditorId, req.debtorId())) {
             throw new BadRequestException("Debtor and creditor must be different");
         }
@@ -65,7 +67,7 @@ public class DebtService {
     }
 
     @Transactional(readOnly = true)
-    public List<DebtResponse> list(Long userId, Long groupId, DebtStatus status, DebtRole role) {
+    public List<DebtResponse> list(UUID userId, UUID groupId, DebtStatus status, DebtRole role) {
         boolean asDebtor = role == null || role == DebtRole.DEBTOR;
         boolean asCreditor = role == null || role == DebtRole.CREDITOR;
         return debtRepository.search(userId, asDebtor, asCreditor, groupId, status).stream()
@@ -75,7 +77,7 @@ public class DebtService {
 
     /** One debt with its repayments; debtor or creditor only. */
     @Transactional(readOnly = true)
-    public DebtResponse get(Long userId, Long debtId) {
+    public DebtResponse get(UUID userId, Long debtId) {
         Debt debt = load(debtId);
         requireParty(debt, userId);
         return DebtMapper.toResponse(debt, payableAmount(debt),
@@ -84,7 +86,7 @@ public class DebtService {
 
     /** Rule 5: dueDate and description; originalAmount only on a manual debt with no COMPLETED repayment. */
     @Transactional
-    public DebtResponse update(Long userId, Long debtId, UpdateDebtRequest req) {
+    public DebtResponse update(UUID userId, Long debtId, UpdateDebtRequest req) {
         Debt debt = load(debtId);
         requireCreditor(debt, userId, "Only the creditor can modify a debt");
         if (debt.getStatus().isFinal()) {
@@ -120,7 +122,7 @@ public class DebtService {
 
     /** Rule 6: soft cancel (forgive), creditor only, no COMPLETED or PENDING repayment. */
     @Transactional
-    public DebtResponse cancel(Long userId, Long debtId) {
+    public DebtResponse cancel(UUID userId, Long debtId) {
         Debt debt = load(debtId);
         requireCreditor(debt, userId, "Only the creditor can cancel a debt");
         if (debt.getStatus().isFinal()) {
@@ -188,9 +190,9 @@ public class DebtService {
             throw new BadRequestException("Shares of expense " + event.expenseId() + " add up to " + sum
                     + " instead of " + total);
         }
-        Long payerId = expense.payerId() != null ? expense.payerId() : event.payerId();
-        Long groupId = expense.groupId() != null ? expense.groupId() : event.groupId();
-        Long expenseId = expense.id() != null ? expense.id() : event.expenseId();
+        UUID payerId = expense.payerId() != null ? expense.payerId() : event.payerId();
+        UUID groupId = expense.groupId() != null ? expense.groupId() : event.groupId();
+        String expenseId = expense.id() != null ? expense.id() : event.expenseId();
         String currency = expense.currency() != null ? expense.currency()
                 : (event.currency() != null ? event.currency() : "TND");
 
@@ -234,19 +236,19 @@ public class DebtService {
                 .orElseThrow(() -> new ResourceNotFoundException("Debt " + debtId + " not found"));
     }
 
-    static void requireParty(Debt debt, Long userId) {
+    static void requireParty(Debt debt, UUID userId) {
         if (!Objects.equals(debt.getDebtorId(), userId) && !Objects.equals(debt.getCreditorId(), userId)) {
             throw new ForbiddenActionException("Only the debtor or the creditor can access this debt");
         }
     }
 
-    static void requireCreditor(Debt debt, Long userId, String message) {
+    static void requireCreditor(Debt debt, UUID userId, String message) {
         if (!Objects.equals(debt.getCreditorId(), userId)) {
             throw new ForbiddenActionException(message);
         }
     }
 
-    static void requireDebtor(Debt debt, Long userId, String message) {
+    static void requireDebtor(Debt debt, UUID userId, String message) {
         if (!Objects.equals(debt.getDebtorId(), userId)) {
             throw new ForbiddenActionException(message);
         }

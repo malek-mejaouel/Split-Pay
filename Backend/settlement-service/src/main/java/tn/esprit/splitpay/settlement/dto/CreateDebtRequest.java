@@ -1,13 +1,15 @@
 package tn.esprit.splitpay.settlement.dto;
 
+import java.util.UUID;
+
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public record CreateDebtRequest(
-        @NotNull Long groupId,
-        @NotNull Long debtorId,
+        @NotNull UUID groupId,
+        @NotNull UUID debtorId,
         @NotNull @Positive @Digits(integer = 9, fraction = 3) BigDecimal originalAmount,
         @FutureOrPresent LocalDate dueDate,
         @Size(max = 255) String description,

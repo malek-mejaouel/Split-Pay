@@ -23,6 +23,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,10 +36,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Phase 11: compensation, group simplification, reliability score. */
 @SpringBootTest(properties = "spring.cloud.config.enabled=false")
 @AutoConfigureMockMvc
-@ActiveProfiles("test")
+@ActiveProfiles({"dev", "test"})
 class EvolutionsTest {
 
-    static final long GROUP = 20L, A = 1L, B = 2L, C = 3L, STRANGER = 99L;
+    static final UUID GROUP = uid(20), A = uid(1), B = uid(2), C = uid(3), STRANGER = uid(99);
+
+    /** Test user/group ids: 00000000-0000-0000-0000-0000000000NN. */
+    static UUID uid(long n) {
+        return UUID.fromString(String.format("00000000-0000-0000-0000-%012d", n));
+    }
     static final String BASE = "/api/settlements/groups/" + GROUP;
 
     @Autowired MockMvc mvc;
@@ -133,8 +139,8 @@ class EvolutionsTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.openDebtCount").value(2))
                 .andExpect(jsonPath("$.suggestedTransferCount").value(1))
-                .andExpect(jsonPath("$.transfers[0].fromUserId").value(A))
-                .andExpect(jsonPath("$.transfers[0].toUserId").value(C))
+                .andExpect(jsonPath("$.transfers[0].fromUserId").value(A.toString()))
+                .andExpect(jsonPath("$.transfers[0].toUserId").value(C.toString()))
                 .andExpect(jsonPath("$.transfers[0].amount").value(10.0));
 
         call(get(BASE + "/simplification"), STRANGER).andExpect(status().isForbidden());
@@ -144,11 +150,11 @@ class EvolutionsTest {
 
     @Test
     void greedyMatchGivesAtMostNMinusOneTransfers() {
-        Map<Long, BigDecimal> net = new LinkedHashMap<>();
-        net.put(1L, new BigDecimal("-40"));
-        net.put(2L, new BigDecimal("-20"));
-        net.put(3L, new BigDecimal("35"));
-        net.put(4L, new BigDecimal("25"));
+        Map<UUID, BigDecimal> net = new LinkedHashMap<>();
+        net.put(uid(1), new BigDecimal("-40"));
+        net.put(uid(2), new BigDecimal("-20"));
+        net.put(uid(3), new BigDecimal("35"));
+        net.put(uid(4), new BigDecimal("25"));
         var transfers = tn.esprit.splitpay.settlement.service.GroupInsightServiceAccess.greedy(net);
         assertThat(transfers.size()).isLessThanOrEqualTo(3);
         BigDecimal moved = transfers.stream().map(t -> t.amount()).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -170,7 +176,7 @@ class EvolutionsTest {
 
         call(get(BASE + "/reliability"), B)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.members[0].memberId").value(A))
+                .andExpect(jsonPath("$.members[0].memberId").value(A.toString()))
                 .andExpect(jsonPath("$.members[0].settledCount").value(2))
                 .andExpect(jsonPath("$.members[0].onTimeCount").value(1))
                 .andExpect(jsonPath("$.members[0].score").value(50.0));
@@ -178,14 +184,14 @@ class EvolutionsTest {
 
     // ------------------------------------------------------------ helpers
 
-    private long debt(long creditor, long debtor, String amount) throws Exception {
-        String res = call(post("/api/settlements/debts").content("{\"groupId\":" + GROUP + ",\"debtorId\":" + debtor
-                + ",\"originalAmount\":" + amount + "}"), creditor)
+    private long debt(UUID creditor, UUID debtor, String amount) throws Exception {
+        String res = call(post("/api/settlements/debts").content("{\"groupId\":\"" + GROUP + "\",\"debtorId\":\"" + debtor
+                + "\",\"originalAmount\":" + amount + "}"), creditor)
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return json.readTree(res).get("id").asLong();
     }
 
-    private void settle(long debtId, long debtor, long creditor, String amount, String key) throws Exception {
+    private void settle(long debtId, UUID debtor, UUID creditor, String amount, String key) throws Exception {
         String res = call(post("/api/settlements/debts/" + debtId + "/repayments")
                 .content("{\"amount\":" + amount + ",\"paymentMethod\":\"CASH\",\"idempotencyKey\":\"" + key + "\"}"), debtor)
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
@@ -197,7 +203,7 @@ class EvolutionsTest {
         return "{\"debtA\":" + a + ",\"debtB\":" + b + (key == null ? "" : ",\"idempotencyKey\":\"" + key + "\"") + "}";
     }
 
-    private ResultActions call(MockHttpServletRequestBuilder req, long user) throws Exception {
-        return mvc.perform(req.header("X-User-Id", user).contentType(MediaType.APPLICATION_JSON));
+    private ResultActions call(MockHttpServletRequestBuilder req, UUID user) throws Exception {
+        return mvc.perform(req.header("X-Dev-User", user.toString()).contentType(MediaType.APPLICATION_JSON));
     }
 }

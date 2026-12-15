@@ -34,7 +34,7 @@ public class CompensationService {
     private final RepaymentService repaymentService;
 
     @Transactional
-    public CompensationResponse compensate(Long userId, Long groupId, CompensationRequest req) {
+    public CompensationResponse compensate(UUID userId, UUID groupId, CompensationRequest req) {
         String key = req.idempotencyKey() != null && !req.idempotencyKey().isBlank()
                 ? req.idempotencyKey() : UUID.randomUUID().toString();
         String keyA = key + "-A";
@@ -96,7 +96,7 @@ public class CompensationService {
         return r;
     }
 
-    private CompensationResponse replay(Long userId, CompensationRequest req, Repayment ra, Repayment rb) {
+    private CompensationResponse replay(UUID userId, CompensationRequest req, Repayment ra, Repayment rb) {
         Debt a = ra.getDebt();
         Debt b = rb.getDebt();
         if (!Objects.equals(a.getId(), req.debtA()) || !Objects.equals(b.getId(), req.debtB())) {

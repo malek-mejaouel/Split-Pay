@@ -1,5 +1,7 @@
 package tn.esprit.splitpay.settlement.controller;
 
+import java.util.UUID;
+
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -25,21 +27,21 @@ public class GroupController {
 
     /** Offset two opposite debts (A owes B / B owes A). No money moves. */
     @PostMapping("/compensations")
-    public CompensationResponse compensate(@PathVariable Long groupId,
+    public CompensationResponse compensate(@PathVariable UUID groupId,
                                            @Valid @RequestBody CompensationRequest request) {
-        Long userId = currentUser.currentUserId();
+        UUID userId = currentUser.currentUserId();
         return retry.run(() -> compensationService.compensate(userId, groupId, request));
     }
 
     /** Suggested transfers that would clear the group with the fewest payments. Read-only. */
     @GetMapping("/simplification")
-    public SimplificationResponse simplification(@PathVariable Long groupId) {
+    public SimplificationResponse simplification(@PathVariable UUID groupId) {
         return insightService.simplify(currentUser.currentUserId(), groupId);
     }
 
     /** Per member: share of settled debts paid on time. Read-only, computed by a query. */
     @GetMapping("/reliability")
-    public ReliabilityResponse reliability(@PathVariable Long groupId) {
+    public ReliabilityResponse reliability(@PathVariable UUID groupId) {
         return insightService.reliability(currentUser.currentUserId(), groupId);
     }
 }

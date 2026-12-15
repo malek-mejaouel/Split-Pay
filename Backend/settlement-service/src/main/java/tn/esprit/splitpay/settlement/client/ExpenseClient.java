@@ -8,5 +8,5 @@ import org.springframework.web.bind.annotation.PathVariable;
 public interface ExpenseClient {
 
     @GetMapping("/api/expenses/{id}")
-    ExpenseDto getExpenseWithShares(@PathVariable("id") Long id);
+    ExpenseDto getExpenseWithShares(@PathVariable("id") String id);
 }

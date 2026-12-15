@@ -1,5 +1,7 @@
 package tn.esprit.splitpay.settlement.repository;
 
+import java.util.UUID;
+
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -16,11 +18,11 @@ import java.util.Optional;
 
 public interface DebtRepository extends JpaRepository<Debt, Long> {
 
-    List<Debt> findByGroupIdAndDebtorId(Long groupId, Long debtorId);
+    List<Debt> findByGroupIdAndDebtorId(UUID groupId, UUID debtorId);
 
-    List<Debt> findByGroupIdAndCreditorId(Long groupId, Long creditorId);
+    List<Debt> findByGroupIdAndCreditorId(UUID groupId, UUID creditorId);
 
-    boolean existsByExpenseId(Long expenseId);
+    boolean existsByExpenseId(String expenseId);
 
     List<Debt> findByStatusInAndDueDateBefore(List<DebtStatus> statuses, LocalDate date);
 
@@ -40,36 +42,36 @@ public interface DebtRepository extends JpaRepository<Debt, Long> {
               and (:status is null or d.status = :status)
             order by d.createdAt desc
             """)
-    List<Debt> search(@Param("userId") Long userId,
+    List<Debt> search(@Param("userId") UUID userId,
                       @Param("asDebtor") boolean asDebtor,
                       @Param("asCreditor") boolean asCreditor,
-                      @Param("groupId") Long groupId,
+                      @Param("groupId") UUID groupId,
                       @Param("status") DebtStatus status);
 
     @Query("""
             select coalesce(sum(d.remainingAmount), 0) from Debt d
             where d.groupId = :groupId and d.debtorId = :userId and d.status in :statuses
             """)
-    BigDecimal sumOwedBy(@Param("groupId") Long groupId, @Param("userId") Long userId,
+    BigDecimal sumOwedBy(@Param("groupId") UUID groupId, @Param("userId") UUID userId,
                          @Param("statuses") Collection<DebtStatus> statuses);
 
     @Query("""
             select coalesce(sum(d.remainingAmount), 0) from Debt d
             where d.groupId = :groupId and d.creditorId = :userId and d.status in :statuses
             """)
-    BigDecimal sumOwedTo(@Param("groupId") Long groupId, @Param("userId") Long userId,
+    BigDecimal sumOwedTo(@Param("groupId") UUID groupId, @Param("userId") UUID userId,
                          @Param("statuses") Collection<DebtStatus> statuses);
 
     // ---------------------------------------------------------------- Phase 11
 
-    List<Debt> findByGroupIdAndStatusIn(Long groupId, Collection<DebtStatus> statuses);
+    List<Debt> findByGroupIdAndStatusIn(UUID groupId, Collection<DebtStatus> statuses);
 
     /** True if the user is the debtor or the creditor of at least one debt of the group. */
     @Query("""
             select count(d) > 0 from Debt d
             where d.groupId = :groupId and (d.debtorId = :userId or d.creditorId = :userId)
             """)
-    boolean isParticipant(@Param("groupId") Long groupId, @Param("userId") Long userId);
+    boolean isParticipant(@Param("groupId") UUID groupId, @Param("userId") UUID userId);
 
     /**
      * Reliability score source: per debtor, number of SETTLED debts and how many were settled
@@ -82,5 +84,5 @@ public interface DebtRepository extends JpaRepository<Debt, Long> {
             where d.groupId = :groupId and d.status = tn.esprit.splitpay.settlement.entity.DebtStatus.SETTLED
             group by d.debtorId
             """)
-    List<Object[]> settledStatsByDebtor(@Param("groupId") Long groupId);
+    List<Object[]> settledStatsByDebtor(@Param("groupId") UUID groupId);
 }

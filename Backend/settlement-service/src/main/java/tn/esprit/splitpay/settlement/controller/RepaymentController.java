@@ -1,5 +1,7 @@
 package tn.esprit.splitpay.settlement.controller;
 
+import java.util.UUID;
+
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -28,7 +30,7 @@ public class RepaymentController {
     @PostMapping("/debts/{id}/repayments")
     public ResponseEntity<RepaymentResponse> create(@PathVariable Long id,
                                                     @Valid @RequestBody CreateRepaymentRequest request) {
-        Long userId = currentUser.currentUserId();
+        UUID userId = currentUser.currentUserId();
         RepaymentResponse body = retry.run(() -> repaymentService.create(userId, id, request));
         HttpStatus status = body.paymentMethod() == PaymentMethod.WALLET ? HttpStatus.ACCEPTED : HttpStatus.CREATED;
         return ResponseEntity.status(status).body(body);
@@ -46,7 +48,7 @@ public class RepaymentController {
 
     @PatchMapping("/repayments/{id}")
     public RepaymentResponse modify(@PathVariable Long id, @Valid @RequestBody UpdateRepaymentRequest request) {
-        Long userId = currentUser.currentUserId();
+        UUID userId = currentUser.currentUserId();
         return retry.run(() -> repaymentService.modify(userId, id, request));
     }
 
@@ -57,7 +59,7 @@ public class RepaymentController {
 
     @PostMapping("/repayments/{id}/confirm")
     public RepaymentResponse confirm(@PathVariable Long id) {
-        Long userId = currentUser.currentUserId();
+        UUID userId = currentUser.currentUserId();
         return retry.run(() -> repaymentService.confirm(userId, id));
     }
 

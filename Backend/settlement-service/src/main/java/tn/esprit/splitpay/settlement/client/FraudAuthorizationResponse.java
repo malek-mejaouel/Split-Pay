@@ -1,4 +1,6 @@
 package tn.esprit.splitpay.settlement.client;
 
-public record FraudAuthorizationResponse(Long userId, boolean authorized, String reason) {
+import java.util.UUID;
+
+public record FraudAuthorizationResponse(UUID userId, boolean authorized, String reason) {
 }

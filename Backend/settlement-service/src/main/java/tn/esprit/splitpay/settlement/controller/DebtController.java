@@ -1,5 +1,7 @@
 package tn.esprit.splitpay.settlement.controller;
 
+import java.util.UUID;
+
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -32,7 +34,7 @@ public class DebtController {
     }
 
     @GetMapping("/debts")
-    public List<DebtResponse> list(@RequestParam(required = false) Long groupId,
+    public List<DebtResponse> list(@RequestParam(required = false) UUID groupId,
                                    @RequestParam(required = false) DebtStatus status,
                                    @RequestParam(required = false) DebtRole role) {
         return debtService.list(currentUser.currentUserId(), groupId, status, role);
@@ -45,18 +47,18 @@ public class DebtController {
 
     @PatchMapping("/debts/{id}")
     public DebtResponse update(@PathVariable Long id, @Valid @RequestBody UpdateDebtRequest request) {
-        Long userId = currentUser.currentUserId();
+        UUID userId = currentUser.currentUserId();
         return retry.run(() -> debtService.update(userId, id, request));
     }
 
     @PostMapping("/debts/{id}/cancel")
     public DebtResponse cancel(@PathVariable Long id) {
-        Long userId = currentUser.currentUserId();
+        UUID userId = currentUser.currentUserId();
         return retry.run(() -> debtService.cancel(userId, id));
     }
 
     @GetMapping("/groups/{groupId}/balance")
-    public BalanceResponse balance(@PathVariable Long groupId) {
+    public BalanceResponse balance(@PathVariable UUID groupId) {
         return balanceService.groupBalance(currentUser.currentUserId(), groupId);
     }
 }

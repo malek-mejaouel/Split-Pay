@@ -1,0 +1,12 @@
+# Local development profile, same meaning as in the other services: no Keycloak, the caller is
+# identified by the X-Dev-User header (seeded name such as dev-alice, or a SplitPay user UUID).
+# Activate with SPRING_PROFILES_ACTIVE=dev   (add "stubs" while wallet-service does not exist).
+eureka:
+  client:
+    # Off for standalone Swagger testing. To be reachable through the API Gateway:
+    #   $env:EUREKA_ENABLED="true"
+    enabled: ${EUREKA_ENABLED:false}
+
+logging:
+  level:
+    tn.esprit.splitpay.settlement: DEBUG

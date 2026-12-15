@@ -15,11 +15,11 @@ public class ExpenseGateway {
     private final ExpenseClient expenseClient;
 
     @CircuitBreaker(name = "expense", fallbackMethod = "expenseUnavailable")
-    public ExpenseDto getExpenseWithShares(Long expenseId) {
+    public ExpenseDto getExpenseWithShares(String expenseId) {
         return expenseClient.getExpenseWithShares(expenseId);
     }
 
-    private ExpenseDto expenseUnavailable(Long expenseId, Throwable t) {
+    private ExpenseDto expenseUnavailable(String expenseId, Throwable t) {
         if (t instanceof RemoteNotFoundException e) {
             throw e;
         }
