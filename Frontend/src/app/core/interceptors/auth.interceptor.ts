@@ -21,7 +21,8 @@ let refreshInFlight: Promise<void> | null = null;
  * The dev header value depends on the target service:
  * - account-service identifies a caller by its Keycloak id, so `/api/users/**`
  *   and `/api/groups/**` receive the sign-in identity (an email, or a seeded
- *   `dev-*` name);
+ *   `dev-*` name). `/api/expenses/**` too: expense-service relays the header
+ *   to account-service when it checks the household members;
  * - every other service (savings, …) resolves `X-Dev-User` to a SplitPay UUID,
  *   so it receives the user id returned by `GET /api/users/me`.
  *
@@ -134,7 +135,12 @@ function refreshBackendSession(storage: TokenStorageService): Promise<void> {
  * stored with the profile, falling back to the identity when it is unknown.
  */
 function devHeaderValue(url: string, identity: string, storage: TokenStorageService): string {
-  const accountServicePrefixes = [API_PREFIX.accounts, API_PREFIX.groups, API_PREFIX.kyc]
+  const accountServicePrefixes = [
+    API_PREFIX.accounts,
+    API_PREFIX.groups,
+    API_PREFIX.kyc,
+    API_PREFIX.expenses,
+  ]
     .map((prefix) => `${environment.apiUrl}${prefix}`);
   if (accountServicePrefixes.some((prefix) => url.startsWith(prefix))) {
     return identity;

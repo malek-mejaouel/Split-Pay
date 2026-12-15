@@ -1,60 +1,102 @@
-import type { AvatarColor, CurrencyCode } from './user.model';
+/** Expense-service `SplitType`. */
+export type SplitType = 'EQUAL' | 'PERCENTAGE' | 'EXACT';
 
-export type ExpenseCategory =
-  | 'food'
-  | 'groceries'
-  | 'home'
-  | 'utilities'
-  | 'transport'
-  | 'other';
+/**
+ * Expense-service `ExpenseStatus`.
+ * - `DRAFT`: no shares yet, or shares edited by hand;
+ * - `SPLIT_GENERATED`: shares calculated, waiting for the user's confirmation;
+ * - `CONFIRMED`: locked — the service refuses any further change (409).
+ */
+export type ExpenseStatus = 'DRAFT' | 'SPLIT_GENERATED' | 'CONFIRMED';
 
-export type SplitMethod = 'equal' | 'percentage' | 'custom';
-
-/** How an amount is attributed to one participant. */
+/** Expense-service `ShareResponse` DTO. */
 export interface ExpenseShare {
-  userId: string;
-  fullName: string;
-  initials: string;
-  avatarColor: AvatarColor;
-  you: boolean;
-  percentage: number;
-  amount: number;
+  id: number;
+  memberId: string;
+  amountDue: number;
+  /** Only set for a `PERCENTAGE` split. */
+  percentage: number | null;
+  description: string | null;
 }
 
-/** Expense-service `Expense` DTO. */
+/** Expense-service `ExpenseResponse` DTO. */
 export interface Expense {
-  id: string;
+  id: number;
   groupId: string;
-  groupName: string;
+  payerId: string;
   title: string;
-  emoji: string;
-  category: ExpenseCategory;
+  description: string | null;
   amount: number;
-  currency: CurrencyCode;
-  paidByUserId: string;
-  paidByName: string;
-  paidByYou: boolean;
-  splitMethod: SplitMethod;
+  /** Free text in the service; this app writes the values of `EXPENSE_CATEGORIES`. */
+  category: string;
+  /** `yyyy-MM-dd`. */
+  expenseDate: string;
+  splitType: SplitType;
+  status: ExpenseStatus;
+  recurringOccurrenceId: number | null;
+  createdAt: string;
+  confirmedAt: string | null;
+  allocatedAmount: number;
+  remainingAmount: number;
   shares: ExpenseShare[];
-  /** The signed-in user's share of this expense. */
-  yourShare: number;
-  /** `true` when the signed-in user is the one who paid. */
-  youLent: boolean;
-  occurredAt: string;
-  receiptUrl: string | null;
 }
 
-/** Payload for `POST /api/expenses`. */
-export interface CreateExpenseRequest {
+/** Payload for `POST /api/expenses` and `PUT /api/expenses/{id}`. */
+export interface ExpenseInput {
   groupId: string;
+  payerId: string;
   title: string;
-  emoji: string;
-  category: ExpenseCategory;
+  description: string | null;
   amount: number;
-  paidByUserId: string;
-  splitMethod: SplitMethod;
-  percentages: Record<string, number> | null;
-  receiptUrl: string | null;
+  category: string;
+  expenseDate: string;
+  splitType: SplitType;
+}
+
+/** One participant of `POST /api/expenses/{id}/split`. */
+export interface SplitParticipant {
+  memberId: string;
+  /** Required when the expense is split by `PERCENTAGE`. */
+  percentage?: number;
+  /** Required when the expense is split by `EXACT` amounts. */
+  amount?: number;
+}
+
+/** Payload for `POST|PUT /api/expenses/{id}/shares`. */
+export interface ShareInput {
+  memberId: string;
+  amountDue: number;
+  percentage: number | null;
+}
+
+/** Optional filters of `GET /api/expenses?groupId=`. */
+export interface ExpenseFilters {
+  category?: string;
+  status?: ExpenseStatus | '';
+  from?: string;
+  to?: string;
+}
+
+/** `GET /api/expenses/stats/summary`. */
+export interface ExpenseSummary {
+  groupId: string;
+  expenseCount: number;
+  totalAmount: number;
+  averageAmount: number;
+}
+
+/** `GET /api/expenses/stats/by-category`. */
+export interface ExpenseCategoryStat {
+  category: string;
+  total: number;
+  count: number;
+}
+
+/** `GET /api/expenses/stats/monthly` (`month` is `yyyy-MM`, oldest first). */
+export interface ExpenseMonthlyStat {
+  month: string;
+  total: number;
+  count: number;
 }
 
 /** A row of the unified group timeline (an expense or a settlement). */
