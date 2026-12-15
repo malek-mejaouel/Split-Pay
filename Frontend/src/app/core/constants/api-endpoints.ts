@@ -6,10 +6,14 @@
  * behind a different gateway route, only this file has to change.
  */
 export const API_PREFIX = {
+  /** Account service — backend-mediated auth (login / register / refresh / logout). */
+  auth: '/api/auth',
   /** Account service — profile, KYC, households (backend base path /api/users). */
   accounts: '/api/users',
   /** Account/Expense service — shared households. */
   groups: '/api/groups',
+  /** Account service — admin identity verification queue. */
+  kyc: '/api/kyc',
   /** Wallet service — balance, top-up, transfers, transactions. */
   wallet: '/api/wallets',
   /** Expense service — expenses and split shares. */
@@ -28,8 +32,11 @@ export const API_PREFIX = {
 export const STORAGE_KEYS = {
   token: 'splitpay.access-token',
   refreshToken: 'splitpay.refresh-token',
+  idToken: 'splitpay.id-token',
+  tokenExpiresAt: 'splitpay.token-expires-at',
   user: 'splitpay.user',
   theme: 'splitpay.theme',
+  avatarPrefix: 'splitpay.avatar.',
   /** Dev identity sent as the `X-Dev-User` header (replaces the JWT while offline). */
   identity: 'splitpay.identity',
 } as const;

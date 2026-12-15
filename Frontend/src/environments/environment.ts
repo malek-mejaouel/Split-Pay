@@ -28,11 +28,29 @@ export const environment = {
   liveUserService: true,
 
   /**
+   * When `true`, sign-in / sign-up use SplitPay's **own** login pages: the
+   * credentials are posted to the backend (`/api/auth/*`), which exchanges them
+   * with the Keycloak realm and returns the realm's signed tokens. The browser
+   * never visits a Keycloak-hosted page and never holds the client secret.
+   *
+   * With `keycloakAuth: false` and `liveUserService: true` the app falls back to
+   * the backend `dev` profile, where the typed email is sent as `X-Dev-User`.
+   */
+  keycloakAuth: true,
+
+  /**
    * When `true`, the savings CRUD (goals + contributions) calls the real
    * **savings-service** through the gateway, while the round-ups card — which
    * the service does not expose yet — stays on the mock layer.
    */
   liveSavingsService: true,
+
+  /**
+   * When `true`, the notifications inbox (list + badge + read state) calls the
+   * real **notification-service** through the gateway, while the rest of the
+   * app may stay on the mock layer.
+   */
+  liveNotifications: true,
 
   /** Artificial latency (ms) applied to mocked responses, to exercise skeletons. */
   mockLatencyMs: 350,

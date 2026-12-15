@@ -52,14 +52,14 @@ public class SecurityConfig {
     // ---------------------------------------------------------------- default profile
 
     @Bean
-    @Profile("!dev")
+    @Profile("!dev | keycloak")
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, PUBLIC_ENDPOINTS).permitAll()
-                        .anyRequest().hasRole("STUDENT"))
+                        .anyRequest().hasAnyRole("STUDENT", "ADMIN"))
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));
         return http.build();
@@ -85,7 +85,7 @@ public class SecurityConfig {
     // ---------------------------------------------------------------- dev profile
 
     @Bean
-    @Profile("dev")
+    @Profile("dev & !keycloak")
     public SecurityFilterChain devSecurityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -99,7 +99,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    @Profile("dev")
+    @Profile("dev & !keycloak")
     public ApplicationRunner devSecurityWarning() {
         return args -> {
             log.warn("=========================================================================");

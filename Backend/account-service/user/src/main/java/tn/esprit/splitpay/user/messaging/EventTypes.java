@@ -7,6 +7,7 @@ public final class EventTypes {
     public static final String KYC_VALIDATED = "kyc.validated";
     public static final String KYC_REJECTED = "kyc.rejected";
     public static final String GROUP_MEMBER_ADDED = "group.member-added";
+    public static final String GROUP_CREATED = "group.created";
 
     /** Consumed, not published. */
     public static final String WALLET_CREATED = "wallet.created";

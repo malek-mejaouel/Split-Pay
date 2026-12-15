@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
 
 import { GroupApiService } from '@app/core/api/group-api.service';
+import { ToastService } from '@app/core/services/toast.service';
 import type { GroupAccent, GroupSummary } from '@app/models';
-import { AppAvatarStackComponent } from '@app/shared/components/avatar-stack/avatar-stack';
 import { AppButtonComponent } from '@app/shared/components/button/button';
 import { AppCardComponent } from '@app/shared/components/card/card';
 import { AppEmptyStateComponent } from '@app/shared/components/empty-state/empty-state';
@@ -11,17 +12,13 @@ import { AppErrorStateComponent } from '@app/shared/components/error-state/error
 import { IconComponent } from '@app/shared/components/icon/icon';
 import { AppPageHeaderComponent } from '@app/shared/components/page-header/page-header';
 import { AppSkeletonComponent } from '@app/shared/components/skeleton/skeleton';
-import { AppTagComponent } from '@app/shared/components/tag/tag';
 
 interface HouseholdTileView {
   id: string;
   emoji: string;
   name: string;
   members: string;
-  balanceLabel: string;
-  balanceValue: string;
   accent: GroupAccent;
-  count: number;
 }
 
 /**
@@ -34,12 +31,11 @@ interface HouseholdTileView {
   selector: 'app-households-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ReactiveFormsModule,
     RouterLink,
     IconComponent,
     AppButtonComponent,
     AppCardComponent,
-    AppTagComponent,
-    AppAvatarStackComponent,
     AppPageHeaderComponent,
     AppSkeletonComponent,
     AppEmptyStateComponent,
@@ -51,8 +47,7 @@ interface HouseholdTileView {
       title="Your households"
       subtitle="Every home, trip, and friend group in one place."
     >
-      <button appButton variant="secondary">Join with code</button>
-      <button appButton icon="plus">New household</button>
+      <button appButton icon="plus" (click)="openCreate()">New household</button>
     </app-page-header>
 
     @if (loading()) {
@@ -83,45 +78,64 @@ interface HouseholdTileView {
             </div>
             <h2>{{ tile.name }}</h2>
             <p>{{ tile.members }}</p>
-            <app-avatar-stack [count]="tile.count" />
-            <div class="tile-balance">
-              <span>{{ tile.balanceLabel }}</span>
-              <strong>{{ tile.balanceValue }}</strong>
-              <app-icon name="chevron" />
-            </div>
+            <div class="tile-balance"><span>Open household</span><app-icon name="chevron" /></div>
           </section>
         }
 
-        <section appCard class="create-house" routerLink="/households">
+        <button appCard class="create-house" type="button" (click)="openCreate()">
           <span class="create-icon"><app-icon name="plus" /></span>
           <h2>Create a new household</h2>
           <p>Split rent, trips, or Tuesday tacos.</p>
-          <button appButton variant="secondary">Get started</button>
+          <span class="button button-secondary">Get started</span>
+        </button>
+      </div>
+    }
+
+    @if (createOpen()) {
+      <div class="modal-backdrop" (click)="closeCreate()">
+        <section class="modal" role="dialog" aria-modal="true" aria-labelledby="create-household-title"
+                 (click)="$event.stopPropagation()">
+          <div class="modal-head">
+            <div>
+              <span>SHARED SPACE</span>
+              <h2 id="create-household-title">Create a household</h2>
+            </div>
+            <button type="button" aria-label="Close" (click)="closeCreate()">
+              <app-icon name="close" />
+            </button>
+          </div>
+          <form class="expense-form household-form" [formGroup]="createForm" (ngSubmit)="create()">
+            <label>
+              Household name
+              <div class="input-wrap"><input formControlName="name" placeholder="Maple House" /></div>
+            </label>
+            <label>
+              Description <span class="optional-label">(optional)</span>
+              <div class="input-wrap"><input formControlName="description" placeholder="Shared apartment" /></div>
+            </label>
+            <button appButton type="submit" [disabled]="creating() || createForm.invalid">
+              {{ creating() ? 'Creating…' : 'Create household' }}
+            </button>
+          </form>
         </section>
       </div>
-
-      <section appCard class="invite-banner">
-        <div class="invite-illustration">
-          <span>✦</span>
-          <span>⌁</span>
-          <b>SP-8K4M</b>
-        </div>
-        <div>
-          <span appTag tone="amber">INVITE READY</span>
-          <h2>Room for one more?</h2>
-          <p>Share your Maple House invite code with a roommate.</p>
-        </div>
-        <button appButton variant="secondary">Copy invite code</button>
-      </section>
     }
   `,
 })
 export class HouseholdsPage {
   private readonly groupApi = inject(GroupApiService);
+  private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
 
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
+  protected readonly createOpen = signal(false);
+  protected readonly creating = signal(false);
   private readonly groups = signal<GroupSummary[]>([]);
+  protected readonly createForm = inject(FormBuilder).nonNullable.group({
+    name: ['', [Validators.required, Validators.maxLength(150)]],
+    description: ['', Validators.maxLength(500)],
+  });
 
   protected readonly tiles = computed<HouseholdTileView[]>(() =>
     this.groups().map((group) => ({
@@ -129,15 +143,44 @@ export class HouseholdsPage {
       emoji: group.emoji,
       name: group.name,
       members: `${group.memberCount} members`,
-      balanceLabel: this.netLabel(group.yourNetBalance),
-      balanceValue: this.money(Math.abs(group.yourNetBalance)),
       accent: group.accent,
-      count: group.memberCount,
     })),
   );
 
   constructor() {
     this.load();
+  }
+
+  protected openCreate(): void {
+    this.createForm.reset({ name: '', description: '' });
+    this.createOpen.set(true);
+  }
+
+  protected closeCreate(): void {
+    if (!this.creating()) {
+      this.createOpen.set(false);
+    }
+  }
+
+  protected create(): void {
+    if (this.createForm.invalid || this.creating()) {
+      this.createForm.markAllAsTouched();
+      return;
+    }
+    this.creating.set(true);
+    const value = this.createForm.getRawValue();
+    this.groupApi.create({
+      name: value.name.trim(),
+      description: value.description.trim() || null,
+    }).subscribe({
+      next: (group) => {
+        this.creating.set(false);
+        this.createOpen.set(false);
+        this.toast.success('Household created');
+        void this.router.navigate(['/households', group.id]);
+      },
+      error: () => this.creating.set(false),
+    });
   }
 
   protected load(): void {
@@ -155,20 +198,4 @@ export class HouseholdsPage {
     });
   }
 
-  private money(value: number): string {
-    return `$${value.toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
-  }
-
-  private netLabel(net: number): string {
-    if (net > 0) {
-      return 'You’re owed';
-    }
-    if (net < 0) {
-      return 'You owe';
-    }
-    return 'All settled';
-  }
 }

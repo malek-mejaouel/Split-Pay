@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tn.esprit.splitpay.user.dto.CreateUserRequest;
+import tn.esprit.splitpay.user.dto.AdminUserStatusRequest;
 import tn.esprit.splitpay.user.dto.CurrentUserResponse;
 import tn.esprit.splitpay.user.dto.KycStatusResponse;
 import tn.esprit.splitpay.user.dto.UpdateUserRequest;
@@ -30,6 +32,7 @@ import tn.esprit.splitpay.user.security.CurrentUserProvider;
 import tn.esprit.splitpay.user.service.UserService;
 
 import java.net.URI;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -79,6 +82,47 @@ public class UserController {
     })
     public CurrentUserResponse updateMe(@Valid @RequestBody UpdateUserRequest request) {
         return userService.updateCurrentUser(currentUserProvider.requireCurrentUser(), request);
+    }
+
+    @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "List all profiles (ADMIN)",
+            description = "Returns every SplitPay profile (active and closed). Admin only.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "All profiles"),
+            @ApiResponse(responseCode = "403", description = "Caller is not an ADMIN", content = @Content)
+    })
+    public List<UserResponse> listAll() {
+        return userService.listAll();
+    }
+
+    @PostMapping("/admin")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Create a user profile (ADMIN)",
+            description = "Creates a SplitPay profile for an email-based development identity. Login credentials remain managed by the identity provider.")
+    public ResponseEntity<UserResponse> createAsAdmin(@Valid @RequestBody CreateUserRequest request) {
+        UserResponse created = userService.createAsAdmin(request);
+        return ResponseEntity.created(URI.create("/api/users/" + created.id())).body(created);
+    }
+
+    @PutMapping("/admin/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Update a user profile (ADMIN)",
+            description = "Updates profile name and phone. Email and login identity are managed separately.")
+    public UserResponse updateAsAdmin(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateUserRequest request) {
+        return userService.updateAsAdmin(id, request);
+    }
+
+    @PatchMapping("/admin/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Close or reactivate a user profile (ADMIN)",
+            description = "Closing is a soft delete. A user with a non-zero wallet balance cannot be closed.")
+    public UserResponse setStatusAsAdmin(
+            @PathVariable UUID id,
+            @Valid @RequestBody AdminUserStatusRequest request) {
+        return userService.setStatusAsAdmin(id, request.status());
     }
 
     @GetMapping("/{id}")

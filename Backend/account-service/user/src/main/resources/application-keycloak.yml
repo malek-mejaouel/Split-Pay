@@ -1,0 +1,20 @@
+# Local Keycloak-backed auth using the same local database settings as dev.
+# Run with both profiles: dev,keycloak. The keycloak profile replaces the
+# X-Dev-User filter while dev still supplies local PostgreSQL settings.
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:true}
+
+splitpay:
+  auth:
+    # Local confidential client of the "splitpay" realm. The secret is the one
+    # Keycloak generated for splitpay-web; override it from the environment
+    # when pointing at another realm.
+    client-id: ${KEYCLOAK_AUTH_CLIENT_ID:splitpay-web}
+    client-secret: ${KEYCLOAK_AUTH_CLIENT_SECRET:vi1bjcZE4ySYE1omxx8BAeM7RdX5tCup}
+  wallet:
+    stub: true
+
+logging:
+  level:
+    tn.esprit.splitpay.user: INFO

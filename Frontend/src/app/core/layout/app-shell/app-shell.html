@@ -1,14 +1,15 @@
-<div class="app">
+<div class="app" [class.collapsed]="sidebarCollapsed()">
   <aside class="sidebar">
-    <button class="brand" type="button" routerLink="/dashboard">
+    <button class="brand" type="button" routerLink="/dashboard" title="SplitPay home">
       <span class="brand-mark"><i></i><i></i></span>
-      <span>SplitPay</span>
+      <span class="brand-label">SplitPay</span>
     </button>
 
-    <nav>
+    <nav aria-label="Main navigation">
       <p>OVERVIEW</p>
       @for (item of overview; track item.path) {
-        <button type="button" [routerLink]="item.path" routerLinkActive="active">
+        <button type="button" [routerLink]="item.path" routerLinkActive="active"
+                [attr.aria-label]="item.label" [attr.title]="sidebarCollapsed() ? item.label : null">
           <app-icon [name]="item.icon" />
           <span>{{ item.label }}</span>
           @if (item.badge) {
@@ -19,7 +20,8 @@
 
       <p>ACCOUNT</p>
       @for (item of account; track item.path) {
-        <button type="button" [routerLink]="item.path" routerLinkActive="active">
+        <button type="button" [routerLink]="item.path" routerLinkActive="active"
+                [attr.aria-label]="item.label" [attr.title]="sidebarCollapsed() ? item.label : null">
           <app-icon [name]="item.icon" />
           <span>{{ item.label }}</span>
           @if (item.path === '/notifications' && notifications.hasUnread()) {
@@ -27,10 +29,26 @@
           }
         </button>
       }
+
+      @if (isAdmin()) {
+        <p>ADMIN</p>
+        <button type="button" routerLink="/admin" routerLinkActive="active"
+                aria-label="Admin panel" [attr.title]="sidebarCollapsed() ? 'Admin panel' : null">
+          <app-icon name="shield" />
+          <span>Admin panel</span>
+        </button>
+      }
     </nav>
 
+    <button class="sidebar-collapse" type="button" (click)="toggleSidebar()"
+            [attr.aria-label]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
+            [attr.aria-expanded]="!sidebarCollapsed()"
+            [attr.title]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'">
+      <app-icon [name]="sidebarCollapsed() ? 'chevron-right' : 'chevron-left'" [size]="16" />
+      <span>{{ sidebarCollapsed() ? 'Expand menu' : 'Collapse menu' }}</span>
+    </button>
+
     <section class="card sidebar-save">
-      <div class="mini-spark">&#10022;</div>
       <strong>Round-ups are on</strong>
       <span>$34.60 saved this month</span>
       <button type="button" routerLink="/savings">
@@ -39,7 +57,7 @@
     </section>
 
     <button class="user-mini" type="button" routerLink="/profile">
-      <app-avatar initials="MP" [status]="true" />
+      <app-avatar [initials]="initials()" [color]="avatarColor()" [imageUrl]="avatarUrl()" [status]="true" />
       <span>
         <strong>{{ displayName() }}</strong>
         <small>{{ email() }}</small>
@@ -81,7 +99,9 @@
             <i></i>
           }
         </button>
-        <app-avatar initials="MP" size="sm" />
+        <button class="top-avatar" type="button" routerLink="/profile" aria-label="Open profile settings">
+          <app-avatar [initials]="initials()" [color]="avatarColor()" [imageUrl]="avatarUrl()" size="sm" />
+        </button>
       </div>
     </header>
 
@@ -97,6 +117,12 @@
         <span>{{ item.label }}</span>
       </button>
     }
+  @if (isAdmin()) {
+    <button type="button" routerLink="/admin" routerLinkActive="active">
+      <app-icon name="shield" />
+      <span>Admin</span>
+    </button>
+  }
   </nav>
 </div>
 

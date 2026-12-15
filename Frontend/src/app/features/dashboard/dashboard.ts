@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { DashboardApiService } from '@app/core/api/dashboard-api.service';
 import { ClockService } from '@app/core/services/clock.service';
+import { AuthService } from '@app/core/services/auth.service';
 import { UiModalService } from '@app/core/services/ui-modal.service';
 import type { DashboardData } from '@app/models';
 import { AppActivityItemComponent } from '@app/shared/components/activity-item/activity-item';
@@ -84,7 +85,7 @@ interface GoalView {
       @if (dashboard(); as d) {
         <app-page-header
           [eyebrow]="eyebrow()"
-          [title]="'Hey ' + d.user.firstName + ', good morning'"
+          [title]="'Hey ' + greetingName(d.user.firstName) + ', good morning'"
           subtitle="Your money and your people, all caught up."
         >
           <button appButton variant="secondary" icon="send" (click)="modals.openSettle()">
@@ -251,6 +252,7 @@ interface GoalView {
 export class DashboardPage {
   private readonly dashboardApi = inject(DashboardApiService);
   private readonly clock = inject(ClockService);
+  private readonly auth = inject(AuthService);
   protected readonly modals = inject(UiModalService);
 
   /** Frozen demo "now" (or the real clock when the mock layer is off). */
@@ -260,7 +262,8 @@ export class DashboardPage {
   protected readonly error = signal(false);
   protected readonly dashboard = signal<DashboardData | null>(null);
 
-  protected readonly eyebrow = computed(() => longDayLabelUpper(this.now));
+  /** Header date is always the real system date, even while mock data is enabled. */
+  protected readonly eyebrow = computed(() => longDayLabelUpper(new Date()));
 
   protected readonly balance = computed(() => {
     const value = this.dashboard()?.balance.balance ?? 0;
@@ -342,6 +345,10 @@ export class DashboardPage {
         this.loading.set(false);
       },
     });
+  }
+
+  protected greetingName(fallback: string): string {
+    return this.auth.user()?.firstName || fallback;
   }
 
   protected money(value: number, decimals = 2): string {

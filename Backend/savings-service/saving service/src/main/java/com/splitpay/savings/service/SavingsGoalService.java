@@ -16,6 +16,7 @@ import com.splitpay.savings.exception.GoalExceptions;
 import com.splitpay.savings.mapper.SavingsGoalMapper;
 import com.splitpay.savings.messaging.EventPublisher;
 import com.splitpay.savings.messaging.EventTypes;
+import com.splitpay.savings.messaging.payload.GoalCreatedPayload;
 import com.splitpay.savings.messaging.payload.GoalReachedPayload;
 import com.splitpay.savings.repository.SavingsContributionRepository;
 import com.splitpay.savings.repository.SavingsGoalRepository;
@@ -85,6 +86,8 @@ public class SavingsGoalService {
                 .build();
         SavingsGoal saved = goalRepository.save(goal);
         log.info("Objectif {} cree pour l'utilisateur {}", saved.getId(), userId);
+        eventPublisher.publish(EventTypes.GOAL_CREATED, new GoalCreatedPayload(
+                saved.getId(), saved.getUserId(), saved.getName(), saved.getTargetAmount()));
         return toResponse(saved);
     }
 
@@ -119,14 +122,26 @@ public class SavingsGoalService {
     @Transactional
     public void deleteGoal(UUID userId, UUID goalId) {
         SavingsGoal goal = loadOwnedGoal(userId, goalId);
+        cancelGoal(goal);
+    }
+
+    /** ADMIN: logically cancel any goal without deleting its financial history. */
+    @Transactional
+    public void cancelGoalAsAdmin(UUID goalId) {
+        SavingsGoal goal = goalRepository.findById(goalId)
+                .orElseThrow(() -> GoalExceptions.notFound(goalId));
+        cancelGoal(goal);
+    }
+
+    private void cancelGoal(SavingsGoal goal) {
         if (goal.getStatus() == GoalStatus.CANCELLED) {
             return;
         }
         goal.setStatus(GoalStatus.CANCELLED);
-        contributionRepository.findByGoalIdAndStatus(goalId, ContributionStatus.PENDING)
+        contributionRepository.findByGoalIdAndStatus(goal.getId(), ContributionStatus.PENDING)
                 .forEach(contribution -> contribution.setStatus(ContributionStatus.CANCELLED));
         goalRepository.save(goal);
-        log.info("Objectif {} annule (suppression logique)", goalId);
+        log.info("Objectif {} annule (suppression logique)", goal.getId());
     }
 
     /* ===================== Requetes ===================== */
@@ -146,6 +161,16 @@ public class SavingsGoalService {
 
     public GoalResponse getGoal(UUID userId, UUID goalId) {
         return toResponse(loadOwnedGoal(userId, goalId));
+    }
+
+    /** ADMIN: every goal across all users (paged). */
+    public PageResponse<GoalResponse> listAllGoals(GoalStatus status, int page, int size,
+                                                  String sort, String direction) {
+        Pageable pageable = PageRequest.of(page, size, SortSupport.resolve(sort, direction, SORTABLE_FIELDS));
+        Page<SavingsGoal> result = (status == null)
+                ? goalRepository.findAll(pageable)
+                : goalRepository.findByStatus(status, pageable);
+        return PageResponse.of(result, this::toResponse);
     }
 
     /* ===================== Helpers ===================== */

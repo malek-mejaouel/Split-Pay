@@ -9,6 +9,7 @@ export type IconName =
   | 'target'
   | 'bell'
   | 'settings'
+  | 'shield'
   | 'plus'
   | 'arrowUp'
   | 'arrowDown'
@@ -17,6 +18,8 @@ export type IconName =
   | 'moon'
   | 'sun'
   | 'chevron'
+  | 'chevron-left'
+  | 'chevron-right'
   | 'receipt'
   | 'check'
   | 'grid'
@@ -83,6 +86,10 @@ export type IconName =
             d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.1A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3v-4h.1A1.7 1.7 0 0 0 4.6 8.6a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v.1A1.7 1.7 0 0 0 15.4 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.34.28.55.68.6 1.1v.1h1v4h-.1A1.7 1.7 0 0 0 19.4 15Z"
           />
         }
+        @case ('shield') {
+          <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
+          <path d="m9 12 2 2 4-4" />
+        }
         @case ('plus') {
           <path d="M12 5v14M5 12h14" />
         }
@@ -112,6 +119,12 @@ export type IconName =
           />
         }
         @case ('chevron') {
+          <path d="m9 18 6-6-6-6" />
+        }
+        @case ('chevron-left') {
+          <path d="m15 18-6-6 6-6" />
+        }
+        @case ('chevron-right') {
           <path d="m9 18 6-6-6-6" />
         }
         @case ('receipt') {

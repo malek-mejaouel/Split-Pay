@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 
 import { RETURN_URL_PARAM } from '../constants/api-endpoints';
+import { AuthService } from '../services/auth.service';
 import { TokenStorageService } from '../services/token-storage.service';
 
 /**
@@ -30,4 +31,11 @@ export const guestGuard: CanActivateFn = () => {
   return storage.identity() === null && storage.token() === null
     ? true
     : router.createUrlTree(['/dashboard']);
+};
+
+/** Keeps the admin workspace hidden from profiles without the ADMIN role. */
+export const adminGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  return auth.isAdmin() ? true : router.createUrlTree(['/dashboard']);
 };

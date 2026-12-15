@@ -1,10 +1,12 @@
 package com.splitpay.savings.security;
 
+import com.splitpay.savings.client.UserClient;
 import com.splitpay.savings.exception.UnauthorizedException;
 import java.util.UUID;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
 /**
@@ -18,6 +20,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class CurrentUserProvider {
 
+    private final UserClient userClient;
+
+    public CurrentUserProvider(UserClient userClient) {
+        this.userClient = userClient;
+    }
+
     public UUID requireUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null
@@ -29,10 +37,25 @@ public class CurrentUserProvider {
         if (name == null || name.isBlank()) {
             throw new UnauthorizedException("L'identite authentifiee est vide.");
         }
+        if (authentication instanceof JwtAuthenticationToken) {
+            var profile = userClient.getCurrentUser();
+            if (profile == null || profile.id() == null) {
+                throw new UnauthorizedException("Aucun profil SplitPay n'est lie a cette identite.");
+            }
+            return profile.id();
+        }
         try {
             return UUID.fromString(name);
         } catch (IllegalArgumentException ex) {
             throw new UnauthorizedException("L'identifiant de l'utilisateur n'est pas un UUID valide.");
         }
+    }
+
+    /** True when the authenticated identity carries ROLE_ADMIN. */
+    public boolean isAdmin() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null
+                && authentication.getAuthorities().stream()
+                        .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
     }
 }

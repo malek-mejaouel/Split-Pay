@@ -73,6 +73,17 @@ splitpay:
   security:
     # JWT validation (default profile). The dev profile replaces this entirely.
     issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/splitpay}
+  auth:
+    # Backend-mediated login: the browser posts to /api/auth/* and this service
+    # exchanges the credentials with the realm using a CONFIDENTIAL client.
+    # The secret is supplied through the environment and never committed.
+    realm-issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/splitpay}
+    # Keycloak Admin REST API, used to provision new accounts on sign-up.
+    admin-api-url: ${KEYCLOAK_ADMIN_URL:http://localhost:8180/admin/realms/splitpay}
+    client-id: ${KEYCLOAK_AUTH_CLIENT_ID:splitpay-web}
+    client-secret: ${KEYCLOAK_AUTH_CLIENT_SECRET:}
+    # "openid" is what makes Keycloak return an id_token (email_verified claim).
+    scope: ${KEYCLOAK_AUTH_SCOPE:openid profile email}
   events:
     exchange: splitpay.events
     queue: account.queue

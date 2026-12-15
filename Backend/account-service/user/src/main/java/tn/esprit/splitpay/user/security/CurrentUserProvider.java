@@ -3,6 +3,7 @@ package tn.esprit.splitpay.user.security;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import tn.esprit.splitpay.user.entity.User;
 import tn.esprit.splitpay.user.exception.ResourceNotFoundException;
@@ -38,6 +39,21 @@ public class CurrentUserProvider {
             throw new UnauthorizedException("Authentication is required to access this resource");
         }
         return authentication.getName();
+    }
+
+    /** True only when the Keycloak token verifies the same email being linked. */
+    public boolean hasVerifiedEmail(String email) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)
+                || !Boolean.TRUE.equals(jwtAuthentication.getToken().getClaimAsBoolean("email_verified"))) {
+            return false;
+        }
+        String tokenEmail = jwtAuthentication.getToken().getClaimAsString("email");
+        return tokenEmail != null && tokenEmail.equalsIgnoreCase(email.trim());
+    }
+
+    public boolean isKeycloakAuthentication() {
+        return SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken;
     }
 
     public boolean isAdmin() {

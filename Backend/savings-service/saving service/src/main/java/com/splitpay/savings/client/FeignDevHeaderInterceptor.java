@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
  * les memes regles qu'une requete directe.
  */
 @Component
-@Profile("dev")
+@Profile("dev & !keycloak")
 public class FeignDevHeaderInterceptor implements RequestInterceptor {
 
     @Override

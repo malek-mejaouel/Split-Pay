@@ -37,7 +37,7 @@ public class UserMapper {
     }
 
     /** @param walletBalance null when the wallet service could not be reached. */
-    public CurrentUserResponse toCurrentUser(User user, BigDecimal walletBalance) {
+    public CurrentUserResponse toCurrentUser(User user, BigDecimal walletBalance, boolean admin) {
         return new CurrentUserResponse(
                 user.getId(),
                 user.getEmail(),
@@ -48,7 +48,8 @@ public class UserMapper {
                 user.getKycStatus().name(),
                 user.getCreatedAt(),
                 user.getUpdatedAt(),
-                walletBalance
+                walletBalance,
+                admin
         );
     }
 }

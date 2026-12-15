@@ -12,11 +12,17 @@ import { STORAGE_KEYS } from '../constants/api-endpoints';
 @Injectable({ providedIn: 'root' })
 export class TokenStorageService {
   private readonly accessToken = signal<string | null>(this.readToken());
+  private readonly storedRefreshToken = signal<string | null>(this.safeRead(STORAGE_KEYS.refreshToken));
+  private readonly storedIdToken = signal<string | null>(this.safeRead(STORAGE_KEYS.idToken));
+  private readonly storedTokenExpiry = signal<number | null>(this.readTokenExpiry());
   private readonly devIdentity = signal<string | null>(this.readIdentity());
   private readonly currentUser = signal<User | null>(this.readUser());
 
   /** Read-only view of the bearer token. */
   readonly token = this.accessToken.asReadonly();
+  readonly refreshToken = this.storedRefreshToken.asReadonly();
+  readonly idToken = this.storedIdToken.asReadonly();
+  readonly tokenExpiresAt = this.storedTokenExpiry.asReadonly();
 
   /**
    * Read-only view of the dev identity (the `X-Dev-User` value). Non-null means
@@ -28,13 +34,48 @@ export class TokenStorageService {
   readonly user = this.currentUser.asReadonly();
 
   setSession(token: string, user: User, rememberMe: boolean): void {
+    this.clear();
     this.accessToken.set(token);
     this.currentUser.set(user);
-    this.safeWrite(STORAGE_KEYS.token, token);
-    this.safeWrite(STORAGE_KEYS.user, JSON.stringify(user));
-    if (!rememberMe) {
-      // Kept in memory only: the session dies with the tab.
-      this.safeRemove(STORAGE_KEYS.refreshToken);
+    this.write(STORAGE_KEYS.token, token, rememberMe);
+    this.write(STORAGE_KEYS.user, JSON.stringify(user), rememberMe);
+  }
+
+  setOAuthSession(
+    accessToken: string,
+    refreshToken: string,
+    idToken: string,
+    expiresInSeconds: number,
+    rememberMe: boolean,
+  ): void {
+    this.clear();
+    const expiresAt = Date.now() + expiresInSeconds * 1000;
+    this.accessToken.set(accessToken);
+    this.storedRefreshToken.set(refreshToken);
+    this.storedIdToken.set(idToken);
+    this.storedTokenExpiry.set(expiresAt);
+    this.write(STORAGE_KEYS.token, accessToken, rememberMe);
+    this.write(STORAGE_KEYS.refreshToken, refreshToken, rememberMe);
+    this.write(STORAGE_KEYS.idToken, idToken, rememberMe);
+    this.write(STORAGE_KEYS.tokenExpiresAt, String(expiresAt), rememberMe);
+  }
+
+  updateOAuthTokens(
+    accessToken: string,
+    refreshToken: string,
+    expiresInSeconds: number,
+    idToken?: string,
+  ): void {
+    const expiresAt = Date.now() + expiresInSeconds * 1000;
+    this.accessToken.set(accessToken);
+    this.storedRefreshToken.set(refreshToken);
+    this.storedTokenExpiry.set(expiresAt);
+    this.write(STORAGE_KEYS.token, accessToken, this.isPersistentSession());
+    this.write(STORAGE_KEYS.refreshToken, refreshToken, this.isPersistentSession());
+    this.write(STORAGE_KEYS.tokenExpiresAt, String(expiresAt), this.isPersistentSession());
+    if (idToken) {
+      this.storedIdToken.set(idToken);
+      this.write(STORAGE_KEYS.idToken, idToken, this.isPersistentSession());
     }
   }
 
@@ -46,30 +87,41 @@ export class TokenStorageService {
    * the tab signs the user out.
    */
   setIdentity(identity: string, user: User | null, rememberMe: boolean): void {
+    this.accessToken.set(null);
+    this.storedRefreshToken.set(null);
+    this.storedIdToken.set(null);
+    this.storedTokenExpiry.set(null);
+    this.safeRemove(STORAGE_KEYS.token);
+    this.safeRemove(STORAGE_KEYS.refreshToken);
+    this.safeRemove(STORAGE_KEYS.idToken);
+    this.safeRemove(STORAGE_KEYS.tokenExpiresAt);
     this.devIdentity.set(identity);
     this.currentUser.set(user);
-
-    if (!rememberMe) {
-      this.safeRemove(STORAGE_KEYS.identity);
-      this.safeRemove(STORAGE_KEYS.user);
-      return;
-    }
-
-    this.safeWrite(STORAGE_KEYS.identity, identity);
+    this.write(STORAGE_KEYS.identity, identity, rememberMe);
     if (user === null) {
       this.safeRemove(STORAGE_KEYS.user);
     } else {
-      this.safeWrite(STORAGE_KEYS.user, JSON.stringify(user));
+      this.write(STORAGE_KEYS.user, JSON.stringify(user), rememberMe);
     }
   }
 
   setUser(user: User): void {
     this.currentUser.set(user);
-    this.safeWrite(STORAGE_KEYS.user, JSON.stringify(user));
+    this.write(STORAGE_KEYS.user, JSON.stringify(user), this.isPersistentSession());
+    if (user.avatarUrl) {
+      this.write(`${STORAGE_KEYS.avatarPrefix}${user.id}`, user.avatarUrl, true);
+    }
+  }
+
+  avatarFor(userId: string): string | null {
+    return this.safeRead(`${STORAGE_KEYS.avatarPrefix}${userId}`);
   }
 
   clear(): void {
     this.accessToken.set(null);
+    this.storedRefreshToken.set(null);
+    this.storedIdToken.set(null);
+    this.storedTokenExpiry.set(null);
     this.devIdentity.set(null);
     this.currentUser.set(null);
     this.safeRemove(STORAGE_KEYS.token);
@@ -86,6 +138,12 @@ export class TokenStorageService {
     return this.safeRead(STORAGE_KEYS.identity);
   }
 
+  private readTokenExpiry(): number | null {
+    const raw = this.safeRead(STORAGE_KEYS.tokenExpiresAt);
+    const expiry = raw === null ? Number.NaN : Number(raw);
+    return Number.isFinite(expiry) ? expiry : null;
+  }
+
   private readUser(): User | null {
     const raw = this.safeRead(STORAGE_KEYS.user);
     if (raw === null) {
@@ -100,15 +158,18 @@ export class TokenStorageService {
 
   private safeRead(key: string): string | null {
     try {
-      return globalThis.localStorage?.getItem(key) ?? null;
+      return globalThis.localStorage?.getItem(key) ?? globalThis.sessionStorage?.getItem(key) ?? null;
     } catch {
       return null;
     }
   }
 
-  private safeWrite(key: string, value: string): void {
+  private write(key: string, value: string, persistent: boolean): void {
     try {
-      globalThis.localStorage?.setItem(key, value);
+      const target = persistent ? globalThis.localStorage : globalThis.sessionStorage;
+      const other = persistent ? globalThis.sessionStorage : globalThis.localStorage;
+      target?.setItem(key, value);
+      other?.removeItem(key);
     } catch {
       /* storage unavailable (private mode) — keep the in-memory session */
     }
@@ -117,8 +178,19 @@ export class TokenStorageService {
   private safeRemove(key: string): void {
     try {
       globalThis.localStorage?.removeItem(key);
+      globalThis.sessionStorage?.removeItem(key);
     } catch {
       /* ignore */
+    }
+  }
+
+  private isPersistentSession(): boolean {
+    try {
+      const localToken = globalThis.localStorage?.getItem(STORAGE_KEYS.token);
+      const localIdentity = globalThis.localStorage?.getItem(STORAGE_KEYS.identity);
+      return localToken != null || localIdentity != null;
+    } catch {
+      return false;
     }
   }
 }

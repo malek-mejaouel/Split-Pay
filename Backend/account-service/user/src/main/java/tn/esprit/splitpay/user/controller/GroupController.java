@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -153,5 +154,47 @@ public class GroupController {
             @PathVariable UUID userId) {
         groupService.removeMember(id, currentUserProvider.requireCurrentUserId(), userId);
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
+    }
+
+    @GetMapping("/admin")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "List all groups (ADMIN)")
+    public List<GroupResponse> listAll() {
+        return groupService.listAll();
+    }
+
+    @GetMapping("/admin/{id}/members")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "List active members of any group (ADMIN)")
+    public List<GroupMemberResponse> adminMembers(@PathVariable UUID id) {
+        return groupService.membersAsAdmin(id);
+    }
+
+    @PutMapping("/admin/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Update a group (ADMIN)")
+    public GroupResponse adminUpdate(@PathVariable UUID id,
+                                     @Valid @RequestBody UpdateGroupRequest request) {
+        return groupService.updateAsAdmin(id, request);
+    }
+
+    @PostMapping("/admin/{id}/members")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Add a member to any group (ADMIN)")
+    public ResponseEntity<GroupMemberResponse> adminAddMember(
+            @PathVariable UUID id,
+            @Valid @RequestBody AddGroupMemberRequest request) {
+        GroupMemberResponse created = groupService.addMemberAsAdmin(
+                id, currentUserProvider.requireCurrentUserId(), request);
+        return ResponseEntity.created(URI.create("/api/groups/" + id + "/members/" + created.userId()))
+                .body(created);
+    }
+
+    @DeleteMapping("/admin/{id}/members/{userId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Remove a member from any group (ADMIN)")
+    public ResponseEntity<Void> adminRemoveMember(@PathVariable UUID id, @PathVariable UUID userId) {
+        groupService.removeMemberAsAdmin(id, userId);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -23,6 +23,7 @@ import java.net.URI;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -127,6 +128,40 @@ public class SavingsGoalController {
     })
     public ResponseEntity<Void> deleteGoal(@PathVariable UUID id) {
         goalService.deleteGoal(currentUserProvider.requireUserId(), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/admin/all")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Lister tous les objectifs (ADMIN)",
+            description = "Objectifs de tous les utilisateurs. Admin uniquement.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Liste paginee"),
+            @ApiResponse(responseCode = "403", description = "L'appelant n'est pas ADMIN",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    public ResponseEntity<PageResponse<GoalResponse>> listAllGoals(
+            @RequestParam(required = false) GoalStatus status,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String direction) {
+        return ResponseEntity.ok(goalService.listAllGoals(status, page, size, sort, direction));
+    }
+
+    @DeleteMapping("/admin/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Cancel any goal (ADMIN)",
+            description = "Logical cancellation; financial history is retained.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Goal cancelled"),
+            @ApiResponse(responseCode = "403", description = "Caller is not an ADMIN",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Goal not found",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    public ResponseEntity<Void> cancelAnyGoal(@PathVariable UUID id) {
+        goalService.cancelGoalAsAdmin(id);
         return ResponseEntity.noContent().build();
     }
 }

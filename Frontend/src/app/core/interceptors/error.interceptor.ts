@@ -18,7 +18,10 @@ export const errorInterceptor: HttpInterceptorFn = (request, next) => {
     catchError((error: unknown) => {
       if (error instanceof HttpErrorResponse) {
         // 401 is already handled by `authInterceptor` (session cleared + redirect).
-        if (error.status !== 401) {
+        const profileBootstrapMiss = error.status === 404
+          && request.url.endsWith('/api/users/me')
+          && request.method === 'GET';
+        if (error.status !== 401 && !profileBootstrapMiss) {
           toasts.error(toUserMessage(error));
         }
       } else {

@@ -2,6 +2,7 @@ package tn.esprit.splitpay.user.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Sort;
 import tn.esprit.splitpay.user.dto.AddGroupMemberRequest;
 import tn.esprit.splitpay.user.dto.CreateGroupRequest;
 import tn.esprit.splitpay.user.dto.GroupMemberResponse;
@@ -18,6 +19,7 @@ import tn.esprit.splitpay.user.exception.ResourceNotFoundException;
 import tn.esprit.splitpay.user.mapper.GroupMapper;
 import tn.esprit.splitpay.user.messaging.EventPublisher;
 import tn.esprit.splitpay.user.messaging.EventTypes;
+import tn.esprit.splitpay.user.messaging.payload.GroupCreatedPayload;
 import tn.esprit.splitpay.user.messaging.payload.GroupMemberAddedPayload;
 import tn.esprit.splitpay.user.repository.GroupMemberRepository;
 import tn.esprit.splitpay.user.repository.GroupRepository;
@@ -73,12 +75,26 @@ public class GroupService {
         membership.setStatus(MemberStatus.ACTIVE);
         groupMemberRepository.save(membership);
 
+        String ownerName = userRepository.findById(ownerId)
+                .map(user -> (user.getFirstName() + " " + user.getLastName()).trim())
+                .orElse("A user");
+        eventPublisher.publish(EventTypes.GROUP_CREATED,
+                new GroupCreatedPayload(saved.getId(), saved.getName(), ownerId, ownerName));
+
         return groupMapper.toResponse(saved, 1L);
     }
 
     @Transactional(readOnly = true)
     public List<GroupResponse> listMine(UUID userId) {
         return groupRepository.findActiveGroupsOfUser(userId, MemberStatus.ACTIVE).stream()
+                .map(group -> groupMapper.toResponse(
+                        group, groupMemberRepository.countByGroupIdAndStatus(group.getId(), MemberStatus.ACTIVE)))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<GroupResponse> listAll() {
+        return groupRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt")).stream()
                 .map(group -> groupMapper.toResponse(
                         group, groupMemberRepository.countByGroupIdAndStatus(group.getId(), MemberStatus.ACTIVE)))
                 .toList();
@@ -96,12 +112,12 @@ public class GroupService {
         Group group = requireGroup(groupId);
         requireOwner(group, userId);
 
-        group.setName(request.name());
-        group.setDescription(request.description());
-        Group saved = groupRepository.save(group);
+        return updateGroup(group, request);
+    }
 
-        return groupMapper.toResponse(
-                saved, groupMemberRepository.countByGroupIdAndStatus(groupId, MemberStatus.ACTIVE));
+    @Transactional
+    public GroupResponse updateAsAdmin(UUID groupId, UpdateGroupRequest request) {
+        return updateGroup(requireGroup(groupId), request);
     }
 
     /** Memberships are removed by the database cascade (FK on group_id). */
@@ -115,7 +131,16 @@ public class GroupService {
     @Transactional(readOnly = true)
     public List<GroupMemberResponse> members(UUID groupId, UUID userId) {
         requireMembership(groupId, userId);
+        return listMembers(groupId);
+    }
 
+    @Transactional(readOnly = true)
+    public List<GroupMemberResponse> membersAsAdmin(UUID groupId) {
+        requireGroup(groupId);
+        return listMembers(groupId);
+    }
+
+    private List<GroupMemberResponse> listMembers(UUID groupId) {
         List<GroupMember> memberships = groupMemberRepository
                 .findByGroupIdAndStatusOrderByJoinedAtAsc(groupId, MemberStatus.ACTIVE);
         if (memberships.isEmpty()) {
@@ -136,11 +161,24 @@ public class GroupService {
     public GroupMemberResponse addMember(UUID groupId, UUID requesterId, AddGroupMemberRequest request) {
         Group group = requireGroup(groupId);
         requireOwner(group, requesterId);
+        return addMemberToGroup(groupId, requesterId, request);
+    }
 
-        UUID targetUserId = request.userId();
-        if (!userRepository.existsById(targetUserId)) {
-            throw new ResourceNotFoundException("No user found with id " + targetUserId);
-        }
+    @Transactional
+    public GroupMemberResponse addMemberAsAdmin(UUID groupId, UUID requesterId, AddGroupMemberRequest request) {
+        requireGroup(groupId);
+        return addMemberToGroup(groupId, requesterId, request);
+    }
+
+    private GroupMemberResponse addMemberToGroup(UUID groupId, UUID requesterId, AddGroupMemberRequest request) {
+        User targetUser = request.userId() != null
+                ? userRepository.findById(request.userId())
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "No user found with id " + request.userId()))
+                : userRepository.findByEmailIgnoreCase(request.email().trim())
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "No registered user found with email " + request.email()));
+        UUID targetUserId = targetUser.getId();
 
         GroupMember membership = groupMemberRepository
                 .findByGroupIdAndUserId(groupId, targetUserId)
@@ -183,6 +221,16 @@ public class GroupService {
             requireOwner(group, requesterId);
         }
 
+        removeActiveMember(groupId, targetUserId);
+    }
+
+    @Transactional
+    public void removeMemberAsAdmin(UUID groupId, UUID targetUserId) {
+        requireGroup(groupId);
+        removeActiveMember(groupId, targetUserId);
+    }
+
+    private void removeActiveMember(UUID groupId, UUID targetUserId) {
         GroupMember membership = groupMemberRepository.findByGroupIdAndUserId(groupId, targetUserId)
                 .filter(existing -> existing.getStatus() == MemberStatus.ACTIVE)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -194,6 +242,14 @@ public class GroupService {
 
         membership.setStatus(MemberStatus.LEFT);
         groupMemberRepository.save(membership);
+    }
+
+    private GroupResponse updateGroup(Group group, UpdateGroupRequest request) {
+        group.setName(request.name());
+        group.setDescription(request.description());
+        Group saved = groupRepository.save(group);
+        return groupMapper.toResponse(
+                saved, groupMemberRepository.countByGroupIdAndStatus(group.getId(), MemberStatus.ACTIVE));
     }
 
     private Group requireGroup(UUID groupId) {
