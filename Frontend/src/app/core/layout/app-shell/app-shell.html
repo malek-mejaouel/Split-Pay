@@ -1,0 +1,134 @@
+<div class="app" [class.collapsed]="sidebarCollapsed()">
+  <aside class="sidebar">
+    <button class="brand" type="button" routerLink="/dashboard" title="SplitPay home">
+      <span class="brand-mark"><i></i><i></i></span>
+      <span class="brand-label">SplitPay</span>
+    </button>
+
+    <nav aria-label="Main navigation">
+      <p>OVERVIEW</p>
+      @for (item of overview; track item.path) {
+        <button type="button" [routerLink]="item.path" routerLinkActive="active"
+                [attr.aria-label]="item.label" [attr.title]="sidebarCollapsed() ? item.label : null">
+          <app-icon [name]="item.icon" />
+          <span>{{ item.label }}</span>
+          @if (item.badge) {
+            <b appBadge>{{ item.badge }}</b>
+          }
+        </button>
+      }
+
+      <p>ACCOUNT</p>
+      @for (item of account; track item.path) {
+        <button type="button" [routerLink]="item.path" routerLinkActive="active"
+                [attr.aria-label]="item.label" [attr.title]="sidebarCollapsed() ? item.label : null">
+          <app-icon [name]="item.icon" />
+          <span>{{ item.label }}</span>
+          @if (item.path === '/notifications' && notifications.hasUnread()) {
+            <i class="unread"></i>
+          }
+        </button>
+      }
+
+      @if (isAdmin()) {
+        <p>ADMIN</p>
+        <button type="button" routerLink="/admin" routerLinkActive="active"
+                aria-label="Admin panel" [attr.title]="sidebarCollapsed() ? 'Admin panel' : null">
+          <app-icon name="shield" />
+          <span>Admin panel</span>
+        </button>
+      }
+    </nav>
+
+    <button class="sidebar-collapse" type="button" (click)="toggleSidebar()"
+            [attr.aria-label]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
+            [attr.aria-expanded]="!sidebarCollapsed()"
+            [attr.title]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'">
+      <app-icon [name]="sidebarCollapsed() ? 'chevron-right' : 'chevron-left'" [size]="16" />
+      <span>{{ sidebarCollapsed() ? 'Expand menu' : 'Collapse menu' }}</span>
+    </button>
+
+    <section class="card sidebar-save">
+      <strong>Round-ups are on</strong>
+      <span>$34.60 saved this month</span>
+      <button type="button" routerLink="/savings">
+        View savings <app-icon name="chevron" [size]="14" />
+      </button>
+    </section>
+
+    <button class="user-mini" type="button" routerLink="/profile">
+      <app-avatar [initials]="initials()" [color]="avatarColor()" [imageUrl]="avatarUrl()" [status]="true" />
+      <span>
+        <strong>{{ displayName() }}</strong>
+        <small>{{ email() }}</small>
+      </span>
+      <app-icon name="more" />
+    </button>
+  </aside>
+
+  <div class="page-wrap">
+    <header class="topbar">
+      <button class="mobile-brand" type="button" routerLink="/dashboard">
+        <span class="brand-mark"><i></i><i></i></span>
+        SplitPay
+      </button>
+
+      <div class="search">
+        <app-icon name="search" [size]="18" />
+        <span>Search anything...</span>
+        <kbd>&#8984; K</kbd>
+      </div>
+
+      <div class="top-actions">
+        <button
+          class="icon-button"
+          type="button"
+          (click)="theme.toggle()"
+          aria-label="Toggle dark mode"
+        >
+          <app-icon [name]="theme.isDark() ? 'sun' : 'moon'" />
+        </button>
+        <button
+          class="icon-button notification-button"
+          type="button"
+          routerLink="/notifications"
+          aria-label="Notifications"
+        >
+          <app-icon name="bell" />
+          @if (notifications.hasUnread()) {
+            <i></i>
+          }
+        </button>
+        <button class="top-avatar" type="button" routerLink="/profile" aria-label="Open profile settings">
+          <app-avatar [initials]="initials()" [color]="avatarColor()" [imageUrl]="avatarUrl()" size="sm" />
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <router-outlet />
+    </main>
+  </div>
+
+  <nav class="bottom-nav">
+    @for (item of bottomNav; track item.path) {
+      <button type="button" [routerLink]="item.path" routerLinkActive="active">
+        <app-icon [name]="item.icon" />
+        <span>{{ item.label }}</span>
+      </button>
+    }
+  @if (isAdmin()) {
+    <button type="button" routerLink="/admin" routerLinkActive="active">
+      <app-icon name="shield" />
+      <span>Admin</span>
+    </button>
+  }
+  </nav>
+</div>
+
+@if (modals.expenseOpen()) {
+  <app-expense-modal />
+}
+@if (modals.settleOpen()) {
+  <app-settle-modal />
+}

@@ -1,4 +1,33 @@
-# Settlement-Service (SplitPay)
+# settlement-service (MS4)
+
+| | |
+|---|---|
+| **Responsable** | Membre 4 |
+| **Port** | 8084 |
+| **Base de données** | MariaDB `settlement_db` (dédiée à ce service) |
+| **Nom Eureka** | `SETTLEMENT-SERVICE` |
+
+## Responsabilités
+Dettes et leur remboursement ; orchestre la saga de paiement (idempotence).
+
+## Interactions
+- **Appel synchrone (OpenFeign)** : POST wallet-service `/api/wallets/transfers`
+- **Événements publiés (RabbitMQ)** : `debt.created`, `debt.settled`, `settlement.failed`
+- **Événements consommés (RabbitMQ)** : `expense.created`, `expense.cancelled`
+
+## Création du projet (Spring Initializr)
+Java 21 · Maven · Spring Boot 3.x · Spring Web, Spring Data JPA, PostgreSQL Driver, Validation, OpenFeign, Spring for RabbitMQ, Eureka Discovery Client, Config Client, Actuator, Resilience4j, OAuth2 Resource Server, springdoc-openapi, Lombok. 
+
+## Règles à respecter
+- Montants en `BigDecimal` (jamais `double`) ; `userId` toujours lu dans le JWT.
+- Consommateurs d'événements **idempotents** (table / index sur `eventId`).
+
+## Documentation détaillée
+Contrat d'API, modèle de données et diagrammes : [`Documentation/Dossier_Technique.md`](../../Documentation/Dossier_Technique.md).
+
+---
+
+## Implementation
 
 Debts between group members and their repayments. Spring Boot 3.5 / Java 17, port **8084**,
 MariaDB `settlement_db`, RabbitMQ, Eureka, OpenFeign + Resilience4j. Built from the
@@ -58,7 +87,7 @@ cash scenario, the error cases, balance, internal endpoint and a wallet repaymen
 | 8 Publishing events | Done, after commit (`@TransactionalEventListener`). |
 | 9 Overdue job | Done (`settlement.overdue-cron`; every minute in the `local` profile). |
 | 10 Team integration | Needs the team: Config Server repo, Gateway route, Keycloak, real Wallet/Expense. |
-| 11 Evolutions | Done (built before Phase 10 at your request): `POST /groups/{groupId}/compensations`, `GET /groups/{groupId}/simplification`, `GET /groups/{groupId}/reliability`. |
+| 11 Evolutions | Done: `POST /groups/{groupId}/compensations`, `GET /groups/{groupId}/simplification`, `GET /groups/{groupId}/reliability`. |
 
 Version note: start.spring.io no longer offers Boot 3.x, so the pom pins Boot **3.5.16** + Spring Cloud **2025.0.3**
 (the spec requires 3.x). Resilience4j versions come from the Spring Cloud BOM.
