@@ -34,6 +34,9 @@ class SecurityTest {
     @Test
     void internalEndpointAndHealthStayOpen() throws Exception {
         mvc.perform(get("/internal/debts/1/payable")).andExpect(status().isNotFound());   // reached, no such debt
+        mvc.perform(get("/no-such-path").header("X-Dev-User", "dev-alice"))
+                .andExpect(result -> org.assertj.core.api.Assertions.assertThat(result.getResponse().getStatus())
+                        .isNotEqualTo(403));                                              // unknown path is not "forbidden"
         // public: never 401 (it may be 503 when a dependency such as RabbitMQ is down)
         mvc.perform(get("/actuator/health")).andExpect(result ->
                 org.assertj.core.api.Assertions.assertThat(result.getResponse().getStatus()).isNotEqualTo(401));

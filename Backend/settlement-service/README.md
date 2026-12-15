@@ -56,7 +56,8 @@ groupe sont des UUID ; l'identité n'est jamais lue dans le corps ou l'URL.
 ## Démarrage
 
 ```powershell
-# MariaDB (docker-compose.infra.yml publie settlement-db sur 3306) et RabbitMQ doivent tourner
+# MariaDB : installation locale (3306) ou conteneur du service (3307, voir docker-compose.yml ci-dessous)
+# RabbitMQ : celui de docker-compose.infra.yml
 cd Backend/settlement-service
 $env:SPRING_PROFILES_ACTIVE="dev,stubs"   # "stubs" remplace wallet-service tant qu'il n'existe pas
 $env:EUREKA_ENABLED="true"                # pour être joignable via la Gateway
@@ -69,6 +70,9 @@ $env:EUREKA_ENABLED="true"                # pour être joignable via la Gateway
 | `dev` | Identité via `X-Dev-User`, Eureka désactivé sauf `EUREKA_ENABLED=true` |
 | `stubs` | Wallet simulé : répond 202 puis publie `WalletTransferCompleted` (refus 422 au-delà de 1000) |
 | `local` | Base H2 fichier au lieu de MariaDB (sans installation) |
+
+La base MariaDB est fournie par le service lui-même, sans modifier `docker-compose.infra.yml` :
+`docker compose -f Backend/settlement-service/docker-compose.yml up -d` (port 3307, puis `$env:DB_PORT="3307"`).
 
 Variables : `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (défaut `localhost:3306/settlement_db`,
 `settlement` / `settlement`), `RABBITMQ_*`, `EUREKA_DEFAULT_ZONE`, `KEYCLOAK_JWK_SET_URI`.

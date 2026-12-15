@@ -8,7 +8,7 @@ spring:
     name: settlement-service
   config:
     import: optional:configserver:http://localhost:8888
-  # settlement-db: MariaDB (docker-compose.infra.yml publishes it on host port 3306).
+  # MariaDB: local install on 3306 by default; with Backend/settlement-service/docker-compose.yml set DB_PORT=3307.
   datasource:
     url: jdbc:mariadb://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:settlement_db}
     username: ${DB_USER:settlement}

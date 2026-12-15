@@ -1,4 +1,4 @@
-# Infrastructure de développement SplitPay : une base PAR microservice + MongoDB + MariaDB + Redis + RabbitMQ + Keycloak + Mailhog.
+# Infrastructure de développement SplitPay : une base PAR microservice + MongoDB + Redis + RabbitMQ + Keycloak + Mailhog.
 # Lancer :  docker compose -f docker-compose.infra.yml up -d
 name: splitpay
 
@@ -20,16 +20,11 @@ services:
     environment: { <<: *pgenv, POSTGRES_DB: wallet_db }
     ports: ["5442:5432"]
     volumes: [wallet_data:/var/lib/postgresql/data]
-  settlement-db:                    # MariaDB : base du settlement-service
-    image: mariadb:11
-    restart: unless-stopped
-    environment:
-      MARIADB_ROOT_PASSWORD: root
-      MARIADB_DATABASE: settlement_db
-      MARIADB_USER: settlement
-      MARIADB_PASSWORD: settlement
-    ports: ["3306:3306"]
-    volumes: [settlement_data:/var/lib/mysql]
+  settlement-db:
+    <<: *pg
+    environment: { <<: *pgenv, POSTGRES_DB: settlement_db }
+    ports: ["5444:5432"]
+    volumes: [settlement_data:/var/lib/postgresql/data]
   recurring-db:
     <<: *pg
     environment: { <<: *pgenv, POSTGRES_DB: recurring_db }
