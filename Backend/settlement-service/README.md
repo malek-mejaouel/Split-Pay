@@ -6,88 +6,75 @@
 | **Port** | 8084 |
 | **Base de données** | MariaDB `settlement_db` (dédiée à ce service) |
 | **Nom Eureka** | `SETTLEMENT-SERVICE` |
+| **Route Gateway** | `/api/settlements/**` |
 
 ## Responsabilités
-Dettes et leur remboursement ; orchestre la saga de paiement (idempotence).
+Dettes entre membres d'un groupe et leurs remboursements. Le service ne détient et ne déplace jamais
+d'argent : il demande le virement à wallet-service et réagit au résultat.
+
+- **Debt** (dette) et **Repayment** (remboursement), relation 1-N ; montants en `BigDecimal` / `DECIMAL(12,3)`.
+- Statuts d'une dette : `PENDING`, `PARTIALLY_PAID`, `SETTLED`, `OVERDUE`, `CANCELLED` (`SETTLED` et `CANCELLED` sont finaux).
+- Remboursement par **portefeuille** (asynchrone : confirmé par l'événement de Wallet) ou en **espèces**
+  (déclaré par le débiteur, confirmé ou refusé par le créancier).
+- Montant payable = restant − remboursements en attente ; verrou optimiste (`@Version`) et clé d'idempotence.
+- Tâche quotidienne qui passe les dettes échues en `OVERDUE`.
+- Évolutions déclenchées par l'utilisateur : compensation de deux dettes opposées, simplification
+  (suggestions de virements, lecture seule) et score de fiabilité (lecture seule).
+
+## API (via la Gateway)
+
+| Méthode | Chemin | Qui |
+|---|---|---|
+| POST | `/api/settlements/debts` | Créancier (dette manuelle) |
+| GET | `/api/settlements/debts?groupId=&status=&role=DEBTOR\|CREDITOR` | Utilisateur |
+| GET / PATCH | `/api/settlements/debts/{id}` | Débiteur ou créancier / créancier |
+| POST | `/api/settlements/debts/{id}/cancel` | Créancier |
+| POST / GET | `/api/settlements/debts/{id}/repayments` | Débiteur / débiteur ou créancier |
+| GET / PATCH | `/api/settlements/repayments/{id}` | Débiteur ou créancier / débiteur (espèces en attente) |
+| POST | `/api/settlements/repayments/{id}/cancel` | Débiteur |
+| POST | `/api/settlements/repayments/{id}/confirm`, `/reject` | Créancier |
+| GET | `/api/settlements/groups/{groupId}/balance` | Utilisateur |
+| POST | `/api/settlements/groups/{groupId}/compensations` | L'un des deux membres concernés |
+| GET | `/api/settlements/groups/{groupId}/simplification`, `/reliability` | Membre ayant des dettes dans le groupe |
+
+Endpoint interne (non routé par la Gateway) : `GET /internal/debts/{id}/payable`, appelé par wallet-service
+avant un virement. Swagger : http://localhost:8084/swagger-ui.html
 
 ## Interactions
-- **Appel synchrone (OpenFeign)** : POST wallet-service `/api/wallets/transfers`
-- **Événements publiés (RabbitMQ)** : `debt.created`, `debt.settled`, `settlement.failed`
-- **Événements consommés (RabbitMQ)** : `expense.created`, `expense.cancelled`
+- **Appels synchrones (OpenFeign + Resilience4j)** : wallet-service `POST /api/wallets/transfers`,
+  expense-service `GET /api/expenses/{id}`, user-service `GET /api/users/me` (JWT → identifiant SplitPay),
+  fraud-service (optionnel).
+- **Événements consommés (RabbitMQ)** : `ExpenseSplitConfirmed` (`expense.exchange`),
+  `WalletTransferCompleted` / `WalletTransferFailed` (`wallet.exchange`) ; files avec dead-letter.
+- **Événements publiés (après commit)** : `DebtPartiallyPaid`, `DebtSettled`, `DebtOverdue` (`settlement.exchange`).
 
-## Création du projet (Spring Initializr)
-Java 21 · Maven · Spring Boot 3.x · Spring Web, Spring Data JPA, PostgreSQL Driver, Validation, OpenFeign, Spring for RabbitMQ, Eureka Discovery Client, Config Client, Actuator, Resilience4j, OAuth2 Resource Server, springdoc-openapi, Lombok. 
+## Sécurité et identité
+Mêmes profils que les autres services : JWT Keycloak par défaut (`keycloak`), en-tête `X-Dev-User`
+en `dev` (`dev-alice`, `dev-bob`, `dev-chloe` ou l'UUID SplitPay). Les identifiants utilisateur et
+groupe sont des UUID ; l'identité n'est jamais lue dans le corps ou l'URL.
 
-## Règles à respecter
-- Montants en `BigDecimal` (jamais `double`) ; `userId` toujours lu dans le JWT.
-- Consommateurs d'événements **idempotents** (table / index sur `eventId`).
+## Démarrage
+
+```powershell
+# MariaDB (docker-compose.infra.yml publie settlement-db sur 3306) et RabbitMQ doivent tourner
+cd Backend/settlement-service
+$env:SPRING_PROFILES_ACTIVE="dev,stubs"   # "stubs" remplace wallet-service tant qu'il n'existe pas
+$env:EUREKA_ENABLED="true"                # pour être joignable via la Gateway
+.\mvnw.cmd spring-boot:run
+```
+
+| Profil | Rôle |
+|---|---|
+| *(aucun)* / `keycloak` | JWT Keycloak, Eureka activé |
+| `dev` | Identité via `X-Dev-User`, Eureka désactivé sauf `EUREKA_ENABLED=true` |
+| `stubs` | Wallet simulé : répond 202 puis publie `WalletTransferCompleted` (refus 422 au-delà de 1000) |
+| `local` | Base H2 fichier au lieu de MariaDB (sans installation) |
+
+Variables : `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (défaut `localhost:3306/settlement_db`,
+`settlement` / `settlement`), `RABBITMQ_*`, `EUREKA_DEFAULT_ZONE`, `KEYCLOAK_JWK_SET_URI`.
+
+Le schéma de référence est dans [`db/schema.sql`](db/schema.sql) ; des requêtes prêtes à l'emploi
+(IntelliJ HTTP Client) sont dans [`http/settlement.http`](http/settlement.http). Tests : `.\mvnw.cmd test`.
 
 ## Documentation détaillée
 Contrat d'API, modèle de données et diagrammes : [`Documentation/Dossier_Technique.md`](../../Documentation/Dossier_Technique.md).
-
----
-
-## Implementation
-
-Debts between group members and their repayments. Spring Boot 3.5 / Java 17, port **8084**,
-MariaDB `settlement_db`, RabbitMQ, Eureka, OpenFeign + Resilience4j. Built from the
-"Settlement-Service — Design & Implementation Spec".
-
-## Open and run in IntelliJ
-
-1. **File → Open** → select this `settlement-service` folder (the one with `pom.xml`) → *Trust project*.
-   IntelliJ imports it as a Maven project.
-2. **File → Project Structure → Project SDK**: Java **17** (`temurin-17` is already installed).
-3. **Settings → Build → Compiler → Annotation Processors**: tick *Enable annotation processing* (Lombok).
-   Install the Lombok plugin if IntelliJ asks.
-4. Pick a run configuration from the top toolbar (they are shared in `.run/`):
-
-| Run configuration | Needs | Use when |
-|---|---|---|
-| **SettlementService (local H2)** | RabbitMQ only | MariaDB is not installed yet. Data goes to `./data/` (H2 in MariaDB mode). H2 console: http://localhost:8084/h2-console (JDBC URL from `application-local.yml`, user `sa`). |
-| **SettlementService (local H2, plain)** | RabbitMQ only | Same, for IntelliJ Community (no Spring plugin). |
-| **SettlementService (MariaDB)** | MariaDB + RabbitMQ (+ Eureka) | The real setup from the spec. |
-
-Without IntelliJ: `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"`. Tests: `.\mvnw.cmd test`.
-
-Config Server (8888) and Eureka (8761) are optional locally: the service starts and logs a warning
-if they are down. The `local` profile disables Eureka; set `eureka.client.enabled: true` there once yours runs.
-
-## Infrastructure
-
-* **RabbitMQ**: already running on this machine (5672, UI http://localhost:15672, guest/guest).
-* **MariaDB**: installed on this machine as the Windows service `MariaDB` (11.8, port 3306, starts automatically,
-  root password `root`). `settlement_db` and the user `settlement`/`settlement` exist; Hibernate creates the tables.
-  Shell: `& "C:\Program Files\MariaDB 11.8\bin\mariadb.exe" -u settlement -psettlement settlement_db`.
-  On another machine: `docker compose up -d`, or install MariaDB and run [`db/schema.sql`](db/schema.sql) as root.
-* **WireMock** (fake Wallet / Expense): `docker compose up -d wiremock` serves the stubs in `wiremock/mappings`
-  on port 9090; then set `clients.wallet.url` / `clients.expense.url` to `http://localhost:9090`.
-
-## Calling the API
-
-**Swagger UI**: http://localhost:8084/swagger-ui.html (OpenAPI JSON at `/v3/api-docs`). Click an endpoint →
-*Try it out* → fill `X-User-Id` (1 = creditor, 2 = debtor in the examples) → *Execute*.
-
-Identity comes from the `X-User-Id` header (Phase 10 swaps it for the Keycloak JWT in `CurrentUserProvider`).
-Open [`http/settlement.http`](http/settlement.http) in IntelliJ and click the green arrows: it walks through the
-cash scenario, the error cases, balance, internal endpoint and a wallet repayment.
-
-## Spec phases
-
-| Phase | Status |
-|---|---|
-| 0 Environment | Done (project, `application.yml`, `docker-compose.yml`). |
-| 1 Domain & DB | Done. CHECK constraints are declared with `@Check`, so Hibernate creates them on a fresh DB. |
-| 2 Debt CRUD | Done. |
-| 3 Repayments (cash) | Done, single `applyCompleted` method. |
-| 4 Balance + internal endpoint | Done. |
-| 5 Wallet over Feign | Done: ErrorDecoder, timeouts, circuit breaker, 4 outcomes (202 / 422 / 503 / timeout stays PENDING). |
-| 6 Wallet events | Done, idempotent, invalid messages go to the DLQ. |
-| 7 Expense integration | Done: Feign fetch, sum check, one transaction, duplicate-safe. |
-| 8 Publishing events | Done, after commit (`@TransactionalEventListener`). |
-| 9 Overdue job | Done (`settlement.overdue-cron`; every minute in the `local` profile). |
-| 10 Team integration | Needs the team: Config Server repo, Gateway route, Keycloak, real Wallet/Expense. |
-| 11 Evolutions | Done: `POST /groups/{groupId}/compensations`, `GET /groups/{groupId}/simplification`, `GET /groups/{groupId}/reliability`. |
-
-Version note: start.spring.io no longer offers Boot 3.x, so the pom pins Boot **3.5.16** + Spring Cloud **2025.0.3**
-(the spec requires 3.x). Resilience4j versions come from the Spring Cloud BOM.
