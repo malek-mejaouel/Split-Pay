@@ -1,0 +1,10 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="SettlementService (local H2)" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+    <option name="ACTIVE_PROFILES" value="local,dev" />
+    <module name="settlement-service" />
+    <option name="SPRING_BOOT_MAIN_CLASS" value="tn.esprit.splitpay.settlement.SettlementServiceApplication" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

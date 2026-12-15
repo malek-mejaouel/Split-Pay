@@ -1,0 +1,23 @@
+services:
+  settlement-db:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: settlement_db
+      MARIADB_USER: settlement
+      MARIADB_PASSWORD: settlement
+    ports: ["3306:3306"]
+    volumes: ["settlement-data:/var/lib/mysql"]
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports: ["5672:5672", "15672:15672"]   # UI: http://localhost:15672 (guest/guest)
+
+  # Fake Wallet / Expense while the teammates' services are not ready (Phases 5 and 7)
+  wiremock:
+    image: wiremock/wiremock
+    ports: ["9090:8080"]
+    volumes: ["./wiremock:/home/wiremock"]
+
+volumes:
+  settlement-data:

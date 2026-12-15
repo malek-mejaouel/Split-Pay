@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settlement-Service · Test console</title>
+<!--
+  TEMPORARY test console for manual testing of Settlement-Service.
+  Plain HTML + JavaScript, no build step. It only calls the service's own REST API
+  (and the /dev/** tools when the "dev" profile is active). Replace with the real front end later.
+-->
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --ink: #1d2433; --muted: #6b7385; --line: #e3e6ec;
+    --accent: #2f5bd3; --ok: #1f8a4c; --warn: #b8730a; --bad: #c0392b; --chip: #eef1f7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--ink); color: #fff; padding: 10px 18px;
+           display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+  header label { display: flex; gap: 6px; align-items: center; font-size: 13px; color: #cfd5e3; }
+  header select, header input { font: inherit; padding: 4px 6px; border-radius: 6px; border: 0; }
+  header input { width: 70px; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #3a4458; color: #dfe5f2; }
+  .tag.on { background: var(--ok); color: #fff; }
+  main { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(420px, 1.2fr); gap: 14px; padding: 14px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  h2 { font-size: 15px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  h2 small { font-weight: 400; color: var(--muted); font-size: 12px; }
+  h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  form, .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  input, select, textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+  input[type=number] { width: 110px; }
+  textarea { width: 100%; min-height: 70px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  button.ghost { background: #fff; color: var(--accent); }
+  button.danger { border-color: var(--bad); background: #fff; color: var(--bad); }
+  button.small { padding: 2px 8px; font-size: 12px; }
+  button:disabled { opacity: .45; cursor: default; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.click { cursor: pointer; }
+  tr.click:hover { background: #f3f6fd; }
+  tr.selected { background: #e8eefc; }
+  .status { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 99px; background: var(--chip); white-space: nowrap; }
+  .s-PENDING { background: #fff3da; color: var(--warn); }
+  .s-PARTIALLY_PAID { background: #e3ecff; color: var(--accent); }
+  .s-SETTLED, .s-COMPLETED { background: #def3e6; color: var(--ok); }
+  .s-OVERDUE, .s-FAILED { background: #fbe3e0; color: var(--bad); }
+  .s-CANCELLED { background: #eceef2; color: var(--muted); }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; font-size: 13px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); }
+  .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+  .empty { color: var(--muted); font-style: italic; padding: 8px 0; }
+  .stats { display: flex; gap: 10px; flex-wrap: wrap; }
+  .stat { flex: 1; min-width: 110px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .dev { border-color: #e7d3a4; background: #fffcf3; }
+  .dev h2 { color: #8a5a00; }
+  #log { position: sticky; bottom: 0; }
+  .logitem { border-bottom: 1px solid var(--line); padding: 6px 0; font-size: 12px; }
+  .logitem summary { cursor: pointer; font-family: ui-monospace, Consolas, monospace; }
+  .logitem pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; background: #f7f8fa; padding: 8px; border-radius: 6px; max-height: 260px; overflow: auto; }
+  .code { font-weight: 700; }
+  .c2 { color: var(--ok); } .c4 { color: var(--warn); } .c5 { color: var(--bad); }
+  .toast { position: fixed; right: 16px; bottom: 16px; background: var(--ink); color: #fff; padding: 10px 14px; border-radius: 8px;
+           max-width: 420px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10; }
+  .toast.show { opacity: .95; }
+  .toast.err { background: var(--bad); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Settlement · test console</h1>
+  <label>Acting as user
+    <select id="user"></select>
+  </label>
+  <label>Group <input id="group" type="number" value="10" min="1"></label>
+  <span id="devTag" class="tag">dev tools off</span>
+  <a href="/swagger-ui.html" target="_blank" style="color:#cfd5e3;font-size:13px">Swagger ↗</a>
+  <span class="muted" style="color:#9aa4b8;font-size:12px">Every call sends <code>X-User-Id</code> = the user above</span>
+</header>
+
+<div id="where" hidden style="background:#fbe3e0;color:#8a1f12;padding:8px 18px;font-size:13px">
+  This page was not opened from the service. It will call <b>http://localhost:8084</b> directly, which only works
+  with the <b>dev</b> profile. Simplest: open <a href="http://localhost:8084/">http://localhost:8084/</a> instead.
+</div>
+<main>
+  <!-- ======================= LEFT COLUMN ======================= -->
+  <div>
+    <section>
+      <h2>Create a manual debt <small>you are the creditor</small></h2>
+      <form id="createDebt">
+        <div class="field">Debtor (who owes you)<select id="cdDebtor"></select></div>
+        <div class="field">Amount (TND)<input id="cdAmount" type="number" step="0.001" value="100"></div>
+        <div class="field">Due date (empty = +30 days)<input id="cdDue" type="date"></div>
+        <div class="field" style="flex:1;min-width:140px">Description<input id="cdDesc" value="Dinner"></div>
+        <button>Create</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>My debts <small>click a row to open it</small></h2>
+      <div class="row" style="margin-bottom:8px">
+        <div class="field">Role<select id="fRole"><option value="">both</option><option>DEBTOR</option><option>CREDITOR</option></select></div>
+        <div class="field">Status<select id="fStatus"><option value="">any</option><option>PENDING</option><option>PARTIALLY_PAID</option><option>OVERDUE</option><option>SETTLED</option><option>CANCELLED</option></select></div>
+        <label class="field" style="flex-direction:row;align-items:center;gap:6px"><input id="fAllGroups" type="checkbox"> all groups</label>
+        <button class="ghost" id="refreshDebts">Refresh</button>
+      </div>
+      <table>
+        <thead><tr><th>#</th><th>Who</th><th class="num">Original</th><th class="num">Remaining</th><th>Status</th><th>Due</th></tr></thead>
+        <tbody id="debts"></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>My position in the group <button class="ghost small" id="refreshBalance">Refresh</button></h2>
+      <div class="stats" id="balance"></div>
+    </section>
+
+    <section>
+      <h2>Group features <small>Phase 11 · user-triggered only</small></h2>
+      <h3>Compensation (offset two opposite debts)</h3>
+      <form id="compForm">
+        <div class="field">Debt A (#)<input id="compA" type="number"></div>
+        <div class="field">Debt B (#)<input id="compB" type="number"></div>
+        <button>Compensate</button>
+        <button type="button" class="ghost" id="compSame">Send twice, same key</button>
+      </form>
+      <p class="hint">Needs two <b>opposite</b> debts in this group: A owes B on one, B owes A on the other
+        (e.g. as user 1 create "user 2 owes me 30", then as user 2 create "user 1 owes me 50").
+        Open each debt and click "Use as debt A / B". The smaller payable amount is offset on both; no money moves.</p>
+      <div id="compResult"></div>
+
+      <h3>Simplification (suggested transfers, read-only)</h3>
+      <button class="ghost" id="simplify">Suggest transfers</button>
+      <div id="simplifyResult"></div>
+
+      <h3>Reliability score (read-only)</h3>
+      <button class="ghost" id="reliability">Compute scores</button>
+      <div id="reliabilityResult"></div>
+    </section>
+  </div>
+
+  <!-- ======================= RIGHT COLUMN ======================= -->
+  <div>
+    <section id="detail">
+      <h2>Debt detail</h2>
+      <div class="empty">Select a debt on the left.</div>
+    </section>
+
+    <section class="dev" id="devPanel" hidden>
+      <h2>Dev tools <small>fake Wallet / Expense / Notification · "dev" profile only</small></h2>
+
+      <h3>Fake Wallet answers transfers with</h3>
+      <div class="row" id="walletModes"></div>
+      <p class="hint">ACCEPT → 202 + transactionId · REFUSE → 422 · DOWN → 503 · SLOW → 7 s (Feign gives up after 5 s, repayment stays PENDING).
+        Wallet's final answer arrives later as an event: use the "Wallet event" buttons on a PENDING wallet repayment.</p>
+
+      <h3>Fake Expense: confirm a split</h3>
+      <form id="expenseForm">
+        <div class="field">Expense id<input id="exId" type="number"></div>
+        <div class="field">Payer<select id="exPayer"></select></div>
+        <div class="field" style="flex:1;min-width:120px">Title<input id="exTitle" value="Groceries"></div>
+      </form>
+      <div class="field" style="margin-top:8px">Shares, one per line: <code>memberId amount</code> (include the payer's own share)
+        <textarea id="exShares">1 25
+2 25
+3 25
+4 25</textarea></div>
+      <div class="row" style="margin-top:8px">
+        <button id="publishExpense">Publish ExpenseSplitConfirmed</button>
+        <label class="field" style="flex-direction:row;align-items:center;gap:6px"><input id="expenseDown" type="checkbox"> Expense service down</label>
+      </div>
+      <p class="hint">Goes through RabbitMQ → Settlement fetches the shares from (fake) Expense over Feign → one debt per share except the payer's.
+        Publish the same id twice: no duplicates. With "down", RabbitMQ retries 3 times, then the message lands in the DLQ.</p>
+
+      <h3>Overdue job</h3>
+      <div class="row">
+        <button class="ghost" id="dueYesterday" disabled>Set selected debt's due date to yesterday</button>
+        <button id="runOverdue">Run overdue job now</button>
+      </div>
+
+      <h3>Events Settlement published (what Notification receives)
+        <button class="ghost small" id="clearEvents" style="float:right">Clear</button></h3>
+      <div id="events" class="empty">None yet.</div>
+    </section>
+
+    <section id="log">
+      <h2>Requests &amp; responses <button class="ghost small" id="clearLog">Clear</button></h2>
+      <div id="logItems" class="empty">Every call this page makes shows up here with its HTTP status and JSON.</div>
+    </section>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const USERS = [
+  [1, "User 1 · Amira"], [2, "User 2 · Bilel"], [3, "User 3 · Chahd"], [4, "User 4 · Dhia"], [5, "User 5 · Emna"]
+];
+const $ = (id) => document.getElementById(id);
+// Served by the service itself (http://localhost:8084/) -> relative URLs. Opened any other way
+// (double-clicked file, IntelliJ preview on :63342...) -> call the service by its full address.
+const SERVICE = "http://localhost:8084";
+const BASE = (location.protocol.startsWith("http") && location.port === "8084") ? "" : SERVICE;
+const state = { user: 1, group: 10, selected: null, dev: false };
+let logCount = 0;
+
+// ------------------------------------------------------------------ helpers
+const fmt = (v) => v == null ? "—" : Number(v).toFixed(3);
+const name = (id) => (USERS.find(u => u[0] === Number(id)) || [id, "User " + id])[1].split(" · ")[1] || ("User " + id);
+const who = (id) => `${id} (${name(id)})`;
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const badge = (s) => `<span class="status s-${s}">${s}</span>`;
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random());
+
+function toast(msg, err) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "toast show" + (err ? " err" : "");
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.className = "toast", 3500);
+}
+
+async function api(method, path, body, opts = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (!opts.noUser) headers["X-User-Id"] = String(state.user);
+  let status = 0, data = null;
+  try {
+    const res = await fetch(BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    status = res.status;
+    const text = await res.text();
+    try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  } catch (e) {
+    data = { error: "Could not reach the service at " + (BASE || location.origin) + ". Is it running? "
+             + "Best: open http://localhost:8084/ directly. (" + String(e) + ")" };
+  }
+  if (!opts.quiet) log(method, path, body, status, data, opts.noUser ? null : state.user);
+  if (!opts.quiet && status === 0) toast(data.error, true);
+  if (!opts.quiet && status >= 400) toast(`${status} · ${(data && data.message) || (data && data.error) || "error"}`, true);
+  return { status, ok: status >= 200 && status < 300, data };
+}
+
+function log(method, path, body, status, data, user) {
+  const box = $("logItems");
+  if (logCount === 0) { box.className = ""; box.innerHTML = ""; }
+  logCount++;
+  const cls = status >= 500 || status === 0 ? "c5" : status >= 400 ? "c4" : "c2";
+  const el = document.createElement("details");
+  el.className = "logitem";
+  el.innerHTML = `<summary><span class="code ${cls}">${status || "ERR"}</span> ${method} ${esc(path)}
+      ${user ? `<span class="muted">· X-User-Id ${user}</span>` : ""}</summary>
+    ${body ? `<pre>request: ${esc(JSON.stringify(body, null, 2))}</pre>` : ""}
+    <pre>${esc(typeof data === "string" ? data : JSON.stringify(data, null, 2))}</pre>`;
+  box.prepend(el);
+  while (box.children.length > 25) box.lastChild.remove();
+}
+
+// ------------------------------------------------------------------ setup
+function fillUsers(select, selected) {
+  select.innerHTML = USERS.map(([id, label]) => `<option value="${id}" ${id === selected ? "selected" : ""}>${label}</option>`).join("");
+}
+fillUsers($("user"), 1);
+fillUsers($("cdDebtor"), 2);
+fillUsers($("exPayer"), 1);
+
+$("user").onchange = () => { state.user = Number($("user").value); refreshAll(); };
+$("group").onchange = () => { state.group = Number($("group").value); refreshAll(); };
+
+async function refreshAll() {
+  await loadDebts();
+  await loadBalance();
+  if (state.selected) await loadDetail(state.selected, true);
+}
+
+// ------------------------------------------------------------------ debts
+$("createDebt").onsubmit = async (e) => {
+  e.preventDefault();
+  const body = { groupId: state.group, debtorId: Number($("cdDebtor").value),
+                 originalAmount: Number($("cdAmount").value), description: $("cdDesc").value || null };
+  if ($("cdDue").value) body.dueDate = $("cdDue").value;
+  const r = await api("POST", "/api/settlements/debts", body);
+  if (r.ok) { toast(`Debt #${r.data.id} created`); state.selected = r.data.id; await refreshAll(); }
+};
+
+$("refreshDebts").onclick = loadDebts;
+$("fRole").onchange = loadDebts;
+$("fStatus").onchange = loadDebts;
+$("fAllGroups").onchange = loadDebts;
+
+async function loadDebts() {
+  const q = new URLSearchParams();
+  if (!$("fAllGroups").checked) q.set("groupId", state.group);
+  if ($("fRole").value) q.set("role", $("fRole").value);
+  if ($("fStatus").value) q.set("status", $("fStatus").value);
+  const r = await api("GET", "/api/settlements/debts?" + q, null, { quiet: true });
+  const tb = $("debts");
+  if (!r.ok) { tb.innerHTML = `<tr><td colspan="6" class="empty">Could not load (${r.status}).</td></tr>`; return; }
+  if (!r.data.length) { tb.innerHTML = `<tr><td colspan="6" class="empty">No debts for this user here. Create one above, or switch user.</td></tr>`; return; }
+  tb.innerHTML = r.data.map(d => `
+    <tr class="click ${d.id === state.selected ? "selected" : ""}" data-id="${d.id}">
+      <td>#${d.id}</td>
+      <td>${d.debtorId === state.user ? "<b>I</b> owe " + who(d.creditorId) : who(d.debtorId) + " owes <b>me</b>"}
+        ${d.expenseId ? `<span class="muted">· expense ${d.expenseId}</span>` : ""}
+        ${state.group !== d.groupId ? `<span class="muted">· group ${d.groupId}</span>` : ""}</td>
+      <td class="num">${fmt(d.originalAmount)}</td><td class="num">${fmt(d.remainingAmount)}</td>
+      <td>${badge(d.status)}</td><td>${d.dueDate}</td>
+    </tr>`).join("");
+  tb.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => loadDetail(Number(tr.dataset.id)));
+}
+
+async function loadBalance() {
+  const r = await api("GET", `/api/settlements/groups/${state.group}/balance`, null, { quiet: true });
+  if (!r.ok) { $("balance").innerHTML = `<div class="empty">Could not load (${r.status}).</div>`; return; }
+  const b = r.data;
+  $("balance").innerHTML = `
+    <div class="stat"><b>${fmt(b.totalIOwe)}</b><span>I owe</span></div>
+    <div class="stat"><b>${fmt(b.totalOwedToMe)}</b><span>owed to me</span></div>
+    <div class="stat"><b style="color:${b.net < 0 ? "var(--bad)" : "var(--ok)"}">${fmt(b.net)}</b><span>net (group ${b.groupId})</span></div>`;
+}
+$("refreshBalance").onclick = loadBalance;
+
+// ------------------------------------------------------------------ detail
+async function loadDetail(id, quiet) {
+  state.selected = id;
+  $("dueYesterday").disabled = false;
+  document.querySelectorAll("#debts tr").forEach(tr => tr.classList.toggle("selected", Number(tr.dataset.id) === id));
+  const r = await api("GET", `/api/settlements/debts/${id}`, null, { quiet: !!quiet });
+  const box = $("detail");
+  if (!r.ok) {
+    box.innerHTML = `<h2>Debt #${id}</h2><div class="empty">${r.status === 403
+      ? "403 · user " + state.user + " is neither the debtor nor the creditor of this debt, so they cannot see it."
+      : "Could not load (" + r.status + ")."}</div>`;
+    return;
+  }
+  const d = r.data;
+  const iAmCreditor = d.creditorId === state.user, iAmDebtor = d.debtorId === state.user;
+  const open = !["SETTLED", "CANCELLED"].includes(d.status);
+  const payable = await api("GET", `/internal/debts/${id}/payable`, null, { quiet: true, noUser: true });
+
+  box.innerHTML = `
+    <h2>Debt #${d.id} ${badge(d.status)} <small>you are the ${iAmCreditor ? "creditor" : "debtor"}
+      ${open ? `· <button class="ghost small" id="useA">Use as debt A</button> <button class="ghost small" id="useB">Use as debt B</button>` : ""}</small></h2>
+    <dl class="kv">
+      <dt>Debtor → creditor</dt><dd>${who(d.debtorId)} owes ${who(d.creditorId)}</dd>
+      <dt>Group / expense</dt><dd>${d.groupId} / ${d.expenseId ?? "— (manual debt)"}</dd>
+      <dt>Original</dt><dd>${fmt(d.originalAmount)} ${d.currency}</dd>
+      <dt>Remaining</dt><dd><b>${fmt(d.remainingAmount)}</b></dd>
+      <dt>Payable now</dt><dd>${fmt(d.payableAmount)} <span class="muted">= remaining − pending repayments
+        ${payable.ok ? `(internal endpoint: pending ${fmt(payable.data.pendingAmount)}, payable ${fmt(payable.data.payableAmount)})` : ""}</span></dd>
+      <dt>Due date</dt><dd>${d.dueDate}</dd>
+      <dt>Description</dt><dd>${esc(d.description) || "—"}</dd>
+      <dt>Created / settled</dt><dd>${(d.createdAt || "").replace("T", " ").slice(0, 19)} / ${d.settledAt ? d.settledAt.replace("T", " ").slice(0, 19) : "—"}</dd>
+    </dl>
+
+    ${iAmDebtor && open ? `
+      <h3>Repay (you are the debtor)</h3>
+      <form id="repayForm">
+        <div class="field">Amount<input id="rpAmount" type="number" step="0.001" value="${d.payableAmount ?? ""}"></div>
+        <div class="field">Method<select id="rpMethod"><option>CASH</option><option>WALLET</option></select></div>
+        <button>Repay</button>
+        <button type="button" class="ghost" id="rpTwice">Double-click test (same key twice)</button>
+      </form>` : ""}
+
+    ${iAmCreditor && open ? `
+      <h3>Manage (you are the creditor)</h3>
+      <form id="editForm">
+        <div class="field">Due date<input id="edDue" type="date" value="${d.dueDate}"></div>
+        <div class="field" style="flex:1;min-width:120px">Description<input id="edDesc" value="${esc(d.description)}"></div>
+        <div class="field">Amount ${d.expenseId ? "(expense debt: locked)" : ""}<input id="edAmount" type="number" step="0.001" value="${d.originalAmount}" ${d.expenseId ? "disabled" : ""}></div>
+        <button>Save changes</button>
+        <button type="button" class="danger" id="cancelDebt">Cancel (forgive) debt</button>
+      </form>` : ""}
+
+    ${!open ? `<p class="hint">${d.status} is final: nothing can change on this debt anymore.</p>` : ""}
+
+    <h3>Repayments</h3>
+    ${d.repayments && d.repayments.length ? `<table>
+      <thead><tr><th>#</th><th>Method</th><th class="num">Amount</th><th>Status</th><th>Tx / reason</th><th>Actions</th></tr></thead>
+      <tbody>${d.repayments.map(rp => repaymentRow(rp, d, iAmDebtor, iAmCreditor)).join("")}</tbody></table>`
+      : `<div class="empty">No repayment yet.</div>`}`;
+
+  if ($("useA")) {
+    $("useA").onclick = () => { $("compA").value = d.id; toast(`Debt #${d.id} set as debt A (compensation, left side)`); };
+    $("useB").onclick = () => { $("compB").value = d.id; toast(`Debt #${d.id} set as debt B (compensation, left side)`); };
+  }
+  const rf = $("repayForm");
+  if (rf) {
+    rf.onsubmit = async (e) => { e.preventDefault(); await repay(d.id, uuid()); };
+    $("rpTwice").onclick = async () => {
+      const key = uuid();
+      const a = await repay(d.id, key, true);
+      const b = await repay(d.id, key, true);
+      if (a && b) toast(a.data.id === b.data.id ? `Same key twice → same repayment #${a.data.id} (no double payment)` : "Different ids?!", a.data.id !== b.data.id);
+      await refreshAll();
+    };
+  }
+  const ef = $("editForm");
+  if (ef) {
+    ef.onsubmit = async (e) => {
+      e.preventDefault();
+      const body = { dueDate: $("edDue").value || null, description: $("edDesc").value };
+      if (!d.expenseId && $("edAmount").value) body.originalAmount = Number($("edAmount").value);
+      const r = await api("PATCH", `/api/settlements/debts/${d.id}`, body);
+      if (r.ok) { toast("Debt updated"); await refreshAll(); }
+    };
+    $("cancelDebt").onclick = async () => {
+      const r = await api("POST", `/api/settlements/debts/${d.id}/cancel`);
+      if (r.ok) { toast("Debt cancelled"); await refreshAll(); }
+    };
+  }
+  box.querySelectorAll("button[data-act]").forEach(b => b.onclick = () => repaymentAction(b.dataset));
+}
+
+async function repay(debtId, key, silentRefresh) {
+  const body = { amount: Number($("rpAmount").value), paymentMethod: $("rpMethod").value, idempotencyKey: key };
+  const r = await api("POST", `/api/settlements/debts/${debtId}/repayments`, body);
+  if (r.ok && !silentRefresh) {
+    toast(r.status === 202 ? `202 Accepted · wallet transfer requested (repayment #${r.data.id} PENDING)`
+                           : `Repayment #${r.data.id} created, waiting for the creditor`);
+    await refreshAll();
+  }
+  return r.ok ? r : null;
+}
+
+function repaymentRow(rp, d, iAmDebtor, iAmCreditor) {
+  const pending = rp.status === "PENDING";
+  const acts = [];
+  if (pending && rp.paymentMethod === "CASH" && iAmCreditor) {
+    acts.push(`<button class="small" data-act="confirm" data-id="${rp.id}">Confirm</button>`);
+    acts.push(`<button class="small danger" data-act="reject" data-id="${rp.id}">Reject</button>`);
+  }
+  if (pending && rp.paymentMethod === "CASH" && iAmDebtor) {
+    acts.push(`<button class="small ghost" data-act="modify" data-id="${rp.id}" data-amount="${rp.amount}">Change amount</button>`);
+    acts.push(`<button class="small danger" data-act="cancel" data-id="${rp.id}">Cancel</button>`);
+  }
+  if (pending && rp.paymentMethod === "WALLET" && state.dev) {
+    acts.push(`<button class="small" data-act="wcomplete" data-id="${rp.id}" data-tx="${rp.transactionId || ""}" data-amount="${rp.amount}">Wallet event: completed</button>`);
+    acts.push(`<button class="small danger" data-act="wfail" data-id="${rp.id}" data-tx="${rp.transactionId || ""}">Wallet event: failed</button>`);
+  }
+  if (pending && rp.paymentMethod === "WALLET" && !state.dev) acts.push(`<span class="muted">waiting for Wallet's event</span>`);
+  if (pending && rp.paymentMethod === "CASH" && !iAmCreditor && !iAmDebtor) acts.push("");
+  if (pending && rp.paymentMethod === "CASH" && iAmDebtor && !iAmCreditor) acts.push(`<span class="muted">creditor must confirm</span>`);
+  return `<tr>
+    <td>#${rp.id}</td><td>${rp.paymentMethod}</td><td class="num">${fmt(rp.amount)}</td><td>${badge(rp.status)}</td>
+    <td class="muted">${rp.transactionId || ""}${rp.failureReason ? " " + rp.failureReason : ""}</td>
+    <td>${acts.join(" ")}</td></tr>`;
+}
+
+async function repaymentAction(ds) {
+  const id = ds.id;
+  let r;
+  switch (ds.act) {
+    case "confirm": r = await api("POST", `/api/settlements/repayments/${id}/confirm`); break;
+    case "reject": r = await api("POST", `/api/settlements/repayments/${id}/reject`); break;
+    case "cancel": r = await api("POST", `/api/settlements/repayments/${id}/cancel`); break;
+    case "modify": {
+      const v = prompt("New amount for this pending cash repayment:", ds.amount);
+      if (v == null) return;
+      r = await api("PATCH", `/api/settlements/repayments/${id}`, { amount: Number(v) });
+      break;
+    }
+    case "wcomplete":
+      r = await api("POST", "/dev/wallet-events", { type: "COMPLETED", reference: "REPAYMENT-" + id,
+                     transactionId: ds.tx || null, amount: Number(ds.amount) }, { noUser: true });
+      if (r.ok) { toast("WalletTransferCompleted published on RabbitMQ…"); setTimeout(refreshAll, 1200); setTimeout(loadEvents, 1500); }
+      return;
+    case "wfail":
+      r = await api("POST", "/dev/wallet-events", { type: "FAILED", reference: "REPAYMENT-" + id,
+                     transactionId: ds.tx || null, reason: "INSUFFICIENT_FUNDS" }, { noUser: true });
+      if (r.ok) { toast("WalletTransferFailed published on RabbitMQ…"); setTimeout(refreshAll, 1200); }
+      return;
+  }
+  if (r && r.ok) { toast(`Repayment #${id}: ${r.data.status}`); await refreshAll(); setTimeout(loadEvents, 800); }
+}
+
+// ------------------------------------------------------------------ group features
+let lastCompKey = null;
+$("compForm").onsubmit = async (e) => { e.preventDefault(); lastCompKey = uuid(); await compensate(lastCompKey); };
+$("compSame").onclick = async () => {
+  const key = uuid();
+  await compensate(key);
+  await compensate(key);
+  toast("Same key twice: the second call returned the first result, nothing was offset twice");
+};
+async function compensate(key) {
+  const body = { debtA: Number($("compA").value), debtB: Number($("compB").value), idempotencyKey: key };
+  const r = await api("POST", `/api/settlements/groups/${state.group}/compensations`, body);
+  if (r.ok) {
+    const c = r.data;
+    $("compResult").innerHTML = `<p>Offset <b>${fmt(c.amount)} ${c.currency}</b> on both debts.</p>
+      <table><tr><th>Debt</th><th class="num">Remaining</th><th>Status</th></tr>
+      <tr><td>#${c.debtA.id} (${who(c.debtA.debtorId)} → ${who(c.debtA.creditorId)})</td><td class="num">${fmt(c.debtA.remainingAmount)}</td><td>${badge(c.debtA.status)}</td></tr>
+      <tr><td>#${c.debtB.id} (${who(c.debtB.debtorId)} → ${who(c.debtB.creditorId)})</td><td class="num">${fmt(c.debtB.remainingAmount)}</td><td>${badge(c.debtB.status)}</td></tr></table>`;
+    await refreshAll();
+    setTimeout(loadEvents, 800);
+  }
+  return r;
+}
+
+$("simplify").onclick = async () => {
+  const r = await api("GET", `/api/settlements/groups/${state.group}/simplification`);
+  if (!r.ok) { $("simplifyResult").innerHTML = ""; return; }
+  const s = r.data;
+  $("simplifyResult").innerHTML = `
+    <p class="muted">${s.openDebtCount} open debt(s) → ${s.suggestedTransferCount} suggested transfer(s). Nothing was changed.</p>
+    <table><tr><th>Member</th><th class="num">Net</th></tr>
+      ${s.balances.map(b => `<tr><td>${who(b.memberId)}</td><td class="num" style="color:${b.net < 0 ? "var(--bad)" : "var(--ok)"}">${fmt(b.net)} ${b.currency}</td></tr>`).join("")}</table>
+    <table style="margin-top:8px"><tr><th>Suggested transfer</th><th class="num">Amount</th></tr>
+      ${s.transfers.map(t => `<tr><td>${who(t.fromUserId)} pays ${who(t.toUserId)}</td><td class="num">${fmt(t.amount)} ${t.currency}</td></tr>`).join("") || `<tr><td colspan="2" class="empty">Nothing to settle.</td></tr>`}</table>`;
+};
+
+$("reliability").onclick = async () => {
+  const r = await api("GET", `/api/settlements/groups/${state.group}/reliability`);
+  if (!r.ok) { $("reliabilityResult").innerHTML = ""; return; }
+  $("reliabilityResult").innerHTML = r.data.members.length ? `<table>
+    <tr><th>Member (as debtor)</th><th class="num">Settled</th><th class="num">On time</th><th class="num">Score</th></tr>
+    ${r.data.members.map(m => `<tr><td>${who(m.memberId)}</td><td class="num">${m.settledCount}</td><td class="num">${m.onTimeCount}</td>
+      <td class="num"><b>${m.score == null ? "—" : m.score + " %"}</b></td></tr>`).join("")}</table>`
+    : `<div class="empty">No settled debt in this group yet.</div>`;
+};
+
+// ------------------------------------------------------------------ dev tools
+async function loadDevStatus() {
+  const r = await api("GET", "/dev/status", null, { quiet: true, noUser: true });
+  state.dev = r.ok;
+  $("devPanel").hidden = !r.ok;
+  $("devTag").textContent = r.ok ? "dev tools on" : "dev tools off (start with the dev profile)";
+  $("devTag").className = "tag" + (r.ok ? " on" : "");
+  if (!r.ok) return;
+  $("walletModes").innerHTML = ["ACCEPT", "REFUSE", "DOWN", "SLOW"].map(m =>
+    `<label class="field" style="flex-direction:row;align-items:center;gap:4px"><input type="radio" name="wm" value="${m}" ${r.data.walletMode === m ? "checked" : ""}> ${m}</label>`).join("");
+  document.querySelectorAll("input[name=wm]").forEach(i => i.onchange = async () => {
+    const x = await api("PUT", "/dev/wallet-mode/" + i.value, null, { noUser: true });
+    if (x.ok) toast("Fake Wallet now answers: " + i.value);
+  });
+  $("expenseDown").checked = r.data.expenseDown;
+  const used = r.data.expenses || [];
+  if (!$("exId").value) $("exId").value = used.length ? Math.max(...used) + 1 : 100;
+  loadEvents();
+}
+
+$("expenseDown").onchange = async () => {
+  const r = await api("PUT", "/dev/expense-down/" + $("expenseDown").checked, null, { noUser: true });
+  if (r.ok) toast($("expenseDown").checked ? "Fake Expense now answers 503" : "Fake Expense is back up");
+};
+
+$("publishExpense").onclick = async () => {
+  const shares = $("exShares").value.trim().split(/\n+/).map(l => l.trim().split(/[\s,;:]+/))
+    .filter(p => p.length >= 2).map(([m, a]) => ({ memberId: Number(m), amountDue: Number(a) }));
+  const body = { id: Number($("exId").value), groupId: state.group, payerId: Number($("exPayer").value),
+                 title: $("exTitle").value, currency: "TND", shares };
+  const r = await api("POST", "/dev/expenses", body, { noUser: true });
+  if (r.ok) {
+    toast(`ExpenseSplitConfirmed #${body.id} published, debts appear in a moment`);
+    setTimeout(refreshAll, 1500);
+  }
+};
+
+$("dueYesterday").onclick = async () => {
+  if (!state.selected) return;
+  const y = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const r = await api("POST", `/dev/debts/${state.selected}/due-date/${y}`, null, { noUser: true });
+  if (r.ok) { toast(`Debt #${state.selected} is now due ${y}. Run the overdue job.`); await refreshAll(); }
+};
+$("runOverdue").onclick = async () => {
+  const r = await api("POST", "/dev/overdue/run", null, { noUser: true });
+  if (r.ok) { toast(`${r.data.markedOverdue} debt(s) marked OVERDUE`); await refreshAll(); setTimeout(loadEvents, 800); }
+};
+
+async function loadEvents() {
+  if (!state.dev) return;
+  const r = await api("GET", "/dev/events", null, { quiet: true, noUser: true });
+  if (!r.ok) return;
+  const box = $("events");
+  if (!r.data.length) { box.className = "empty"; box.innerHTML = "None yet."; return; }
+  box.className = "";
+  box.innerHTML = r.data.map(ev => {
+    let p = ev.body;
+    try { const j = JSON.parse(ev.body); p = JSON.stringify(j.payload); var type = j.eventType; } catch {}
+    return `<div class="logitem"><b>${esc(type || ev.routingKey)}</b> <span class="muted">${ev.routingKey} · ${new Date(ev.receivedAt).toLocaleTimeString()}</span>
+      <pre>${esc(p)}</pre></div>`;
+  }).join("");
+}
+$("clearEvents").onclick = async () => { await api("DELETE", "/dev/events", null, { noUser: true, quiet: true }); loadEvents(); };
+$("clearLog").onclick = () => { logCount = 0; $("logItems").className = "empty"; $("logItems").innerHTML = "Cleared."; };
+
+setInterval(() => { if (state.dev) loadEvents(); }, 4000);
+
+// ------------------------------------------------------------------ start
+if (BASE) $("where").hidden = false;
+loadDevStatus().then(refreshAll);
+</script>
+</body>
+</html>

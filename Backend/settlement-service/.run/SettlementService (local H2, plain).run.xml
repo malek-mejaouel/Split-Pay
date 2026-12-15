@@ -1,0 +1,11 @@
+<component name="ProjectRunConfigurationManager">
+  <!-- Same as "local H2" but a plain Application config: works in IntelliJ Community too (no Spring plugin needed). -->
+  <configuration default="false" name="SettlementService (local H2, plain)" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="tn.esprit.splitpay.settlement.SettlementServiceApplication" />
+    <module name="settlement-service" />
+    <option name="VM_PARAMETERS" value="-Dspring.profiles.active=local,dev" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

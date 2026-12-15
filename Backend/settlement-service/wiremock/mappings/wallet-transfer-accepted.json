@@ -1,0 +1,8 @@
+{
+  "request": { "method": "POST", "url": "/api/wallets/transfers" },
+  "response": {
+    "status": 202,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": { "transactionId": "TX-1001", "status": "ACCEPTED" }
+  }
+}

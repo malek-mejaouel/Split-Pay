@@ -1,0 +1,124 @@
+### Settlement-Service requests — run them top to bottom with the green arrows in IntelliJ.
+### User 1 = creditor, user 2 = debtor, user 99 = stranger.
+@host = http://localhost:8084
+
+### 1. Create a manual debt (creditor 1, debtor 2, 100 TND)
+POST {{host}}/api/settlements/debts
+X-User-Id: 1
+Content-Type: application/json
+
+{ "groupId": 10, "debtorId": 2, "originalAmount": 100.000, "description": "Dinner" }
+
+> {% client.global.set("debtId", response.body.id); %}
+
+### 2. List my debts as creditor
+GET {{host}}/api/settlements/debts?groupId=10&role=CREDITOR
+X-User-Id: 1
+
+### 3. Get the debt (debtor)
+GET {{host}}/api/settlements/debts/{{debtId}}
+X-User-Id: 2
+
+### 4. Change due date / description (creditor)
+PATCH {{host}}/api/settlements/debts/{{debtId}}
+X-User-Id: 1
+Content-Type: application/json
+
+{ "description": "Dinner at Sidi Bou Said" }
+
+### 5. Cash repayment of 40 (debtor) -> 201 PENDING
+POST {{host}}/api/settlements/debts/{{debtId}}/repayments
+X-User-Id: 2
+Content-Type: application/json
+
+{ "amount": 40.000, "paymentMethod": "CASH", "idempotencyKey": "{{$uuid}}" }
+
+> {% client.global.set("repId", response.body.id); %}
+
+### 6. Internal endpoint (what Wallet calls): payable = 60 while 40 is pending
+GET {{host}}/internal/debts/{{debtId}}/payable
+
+### 7. Creditor confirms -> COMPLETED, debt PARTIALLY_PAID, remaining 60
+POST {{host}}/api/settlements/repayments/{{repId}}/confirm
+X-User-Id: 1
+
+### 8. My balance in group 10 (debtor)
+GET {{host}}/api/settlements/groups/10/balance
+X-User-Id: 2
+
+### 9. Error: 70 on a remaining 60 -> 409
+POST {{host}}/api/settlements/debts/{{debtId}}/repayments
+X-User-Id: 2
+Content-Type: application/json
+
+{ "amount": 70, "paymentMethod": "CASH", "idempotencyKey": "{{$uuid}}" }
+
+### 10. Error: a stranger reads the debt -> 403
+GET {{host}}/api/settlements/debts/{{debtId}}
+X-User-Id: 99
+
+### 11. Error: amount 0 -> 400
+POST {{host}}/api/settlements/debts
+X-User-Id: 1
+Content-Type: application/json
+
+{ "groupId": 10, "debtorId": 2, "originalAmount": 0 }
+
+### 12. Wallet repayment -> 202 with WireMock / real Wallet; 503 if Wallet is down
+POST {{host}}/api/settlements/debts/{{debtId}}/repayments
+X-User-Id: 2
+Content-Type: application/json
+
+{ "amount": 10, "paymentMethod": "WALLET", "idempotencyKey": "{{$uuid}}" }
+
+### 13. Pay the rest in cash, then confirm with request 7's pattern -> SETTLED
+POST {{host}}/api/settlements/debts/{{debtId}}/repayments
+X-User-Id: 2
+Content-Type: application/json
+
+{ "amount": 60, "paymentMethod": "CASH", "idempotencyKey": "{{$uuid}}" }
+
+> {% client.global.set("repId", response.body.id); %}
+
+### 14. Confirm it
+POST {{host}}/api/settlements/repayments/{{repId}}/confirm
+X-User-Id: 1
+
+### 15. Repayment history
+GET {{host}}/api/settlements/debts/{{debtId}}/repayments
+X-User-Id: 1
+
+### ===================== Phase 11 (group 20; user 1 = A, user 2 = B) =====================
+
+### 16. A owes B 50 (created by B, the creditor)
+POST {{host}}/api/settlements/debts
+X-User-Id: 2
+Content-Type: application/json
+
+{ "groupId": 20, "debtorId": 1, "originalAmount": 50 }
+
+> {% client.global.set("aOwesB", response.body.id); %}
+
+### 17. B owes A 30 (created by A)
+POST {{host}}/api/settlements/debts
+X-User-Id: 1
+Content-Type: application/json
+
+{ "groupId": 20, "debtorId": 2, "originalAmount": 30 }
+
+> {% client.global.set("bOwesA", response.body.id); %}
+
+### 18. Suggested transfers for the group (read-only)
+GET {{host}}/api/settlements/groups/20/simplification
+X-User-Id: 1
+
+### 19. Compensate: A now owes B 20, B's debt is SETTLED, no money moves
+POST {{host}}/api/settlements/groups/20/compensations
+X-User-Id: 1
+Content-Type: application/json
+
+{ "debtA": {{aOwesB}}, "debtB": {{bOwesA}}, "idempotencyKey": "{{$uuid}}" }
+
+### 20. Reliability score per member (share of settled debts paid on time)
+GET {{host}}/api/settlements/groups/20/reliability
+X-User-Id: 1

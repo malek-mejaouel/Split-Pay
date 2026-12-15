@@ -1,0 +1,90 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: settlement-service
+  config:
+    import: optional:configserver:http://localhost:8888
+  datasource:
+    url: jdbc:mariadb://localhost:3306/settlement_db
+    username: settlement
+    password: settlement
+    driver-class-name: org.mariadb.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update          # validate once schema.sql is the source of truth
+    open-in-view: false
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+    listener:
+      simple:
+        acknowledge-mode: auto
+        default-requeue-rejected: false   # after retries, go to DLQ instead of looping
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1000
+          multiplier: 2.0
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 5000
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      wallet:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        # A business refusal (422) or a 404 is an answer, not an outage: it must not open the circuit
+        ignore-exceptions:
+          - tn.esprit.splitpay.settlement.exception.TransferRefusedException
+          - tn.esprit.splitpay.settlement.exception.RemoteNotFoundException
+      expense:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        ignore-exceptions:
+          - tn.esprit.splitpay.settlement.exception.RemoteNotFoundException
+      fraud:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+
+# Direct URLs for the remote services. Empty = resolve through Eureka by service name.
+# Set them to http://localhost:9090 to use WireMock while Wallet / Expense are not ready.
+clients:
+  wallet:
+    url:
+  expense:
+    url:
+  fraud:
+    url:
+    enabled: false        # optional Fraud check before calling Wallet
+
+settlement:
+  default-due-days: 30
+  overdue-cron: "0 0 1 * * *"   # daily at 01:00; use "0 * * * * *" in dev to run every minute
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
