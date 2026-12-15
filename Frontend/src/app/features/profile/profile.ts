@@ -11,7 +11,6 @@ import { IconComponent } from '@app/shared/components/icon/icon';
 import { AppPageHeaderComponent } from '@app/shared/components/page-header/page-header';
 import { AppSwitchComponent } from '@app/shared/components/switch/switch';
 import { AppTagComponent } from '@app/shared/components/tag/tag';
-import { DEMO_PEOPLE } from '@app/shared/constants/demo-people';
 import type { UserStats } from '@app/models';
 
 /**
@@ -43,14 +42,28 @@ import type { UserStats } from '@app/models';
     <div class="settings-grid">
       <section appCard class="profile-card">
         <div class="avatar-edit">
-          <app-avatar [initials]="avatar.initials" [color]="avatar.avatarColor" size="lg" />
-          <button type="button" aria-label="Change profile photo">
+          <app-avatar
+            [initials]="user()?.initials ?? '?'"
+            [color]="user()?.avatarColor ?? 'lavender'"
+            [imageUrl]="user()?.avatarUrl ?? null"
+            size="lg"
+          />
+          <input
+            #photoInput
+            class="photo-input"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            (change)="onPhotoSelected($event)"
+          />
+          <button type="button" aria-label="Change profile photo" (click)="photoInput.click()">
             <app-icon name="camera" [size]="16" />
           </button>
         </div>
-        <h2>{{ user()?.fullName ?? 'Maya Patel' }}</h2>
-        <p>{{ user()?.email ?? 'maya@splitpay.app' }}</p>
-        <span appTag tone="violet">VERIFIED STUDENT</span>
+        <h2>{{ user()?.fullName ?? 'Your profile' }}</h2>
+        <p>{{ user()?.email ?? '' }}</p>
+        @if (user()?.studentVerified) {
+          <span appTag tone="violet">VERIFIED STUDENT</span>
+        }
         <div class="profile-stats">
           <div>
             <strong>{{ stats()?.households ?? 0 }}</strong>
@@ -186,9 +199,6 @@ export class ProfilePage {
   protected readonly editing = signal(false);
   protected readonly pushEnabled = signal(true);
 
-  /** React's `<Avatar i={0} />` — the first member of the demo cast. */
-  protected readonly avatar = DEMO_PEOPLE[0];
-
   protected readonly form = inject(FormBuilder).nonNullable.group({
     fullName: ['', Validators.required],
     handle: [''],
@@ -219,6 +229,41 @@ export class ProfilePage {
 
   protected cancel(): void {
     this.editing.set(false);
+    const user = this.auth.user();
+    this.form.patchValue({
+      fullName: user?.fullName ?? '',
+      handle: user?.handle ?? '',
+      email: user?.email ?? '',
+      phone: user?.phone ?? '',
+    });
+  }
+
+  protected onPhotoSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      this.toast.error('Choose an image file');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      this.toast.error('Profile images must be 2 MB or smaller');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const current = this.auth.user();
+      if (typeof reader.result === 'string' && current) {
+        this.auth.setAvatar(reader.result);
+        this.toast.success('Profile photo updated on this device');
+      }
+    };
+    reader.onerror = () => this.toast.error('Could not read this image');
+    reader.readAsDataURL(file);
   }
 
   protected save(): void {

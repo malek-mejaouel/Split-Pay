@@ -19,6 +19,10 @@ export interface User {
   defaultCurrency: CurrencyCode;
   studentVerified: boolean;
   createdAt: string;
+  /** `true` when the authenticated identity carries ROLE_ADMIN. */
+  admin?: boolean;
+  /** Optional base64 data URL uploaded by the user (client-side only). */
+  avatarUrl?: string;
 }
 
 /** Aggregated counters shown on the profile card. */

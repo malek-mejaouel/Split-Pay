@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { AppAvatarComponent } from '../../../shared/components/avatar/avatar';
@@ -48,12 +48,30 @@ export class AppShellComponent {
 
   private readonly auth = inject(AuthService);
 
-  protected readonly displayName = computed(() => this.auth.user()?.fullName ?? 'Maya Patel');
-  protected readonly email = computed(() => this.auth.user()?.email ?? 'maya@splitpay.app');
+  protected readonly user = this.auth.user;
+  protected readonly displayName = computed(() => this.user()?.fullName ?? 'Your account');
+  protected readonly email = computed(() => this.user()?.email ?? '');
+  protected readonly initials = computed(() => this.user()?.initials ?? '?');
+  protected readonly avatarColor = computed(() => this.user()?.avatarColor ?? 'lavender');
+  protected readonly avatarUrl = computed(() => this.user()?.avatarUrl ?? null);
+  protected readonly isAdmin = computed(() => this.auth.isAdmin());
+
+  /** Collapsed (icon-only) vs expanded sidebar. Toggleable by the user. */
+  protected readonly sidebarCollapsed = signal(this.readSidebarPreference());
+
+  protected toggleSidebar(): void {
+    const collapsed = !this.sidebarCollapsed();
+    this.sidebarCollapsed.set(collapsed);
+    try {
+      localStorage.setItem('splitpay.sidebar.collapsed', String(collapsed));
+    } catch {
+      // Keep the current-page preference when browser storage is unavailable.
+    }
+  }
 
   protected readonly overview: readonly NavItem[] = [
     { path: '/dashboard', label: 'Home', icon: 'home' },
-    { path: '/households', label: 'Households', icon: 'users', badge: 3 },
+    { path: '/households', label: 'Households', icon: 'users' },
     { path: '/wallet', label: 'Wallet', icon: 'wallet' },
     { path: '/recurring', label: 'Recurring', icon: 'repeat' },
     { path: '/savings', label: 'Savings', icon: 'target' },
@@ -77,5 +95,14 @@ export class AppShellComponent {
     // Starts the (polling) unread-counter loop. Swapping the transport for a
     // WebSocket/SSE later only changes `NotificationService`.
     this.notifications.start();
+  }
+
+  private readSidebarPreference(): boolean {
+    try {
+      return typeof localStorage !== 'undefined'
+        && localStorage.getItem('splitpay.sidebar.collapsed') === 'true';
+    } catch {
+      return false;
+    }
   }
 }

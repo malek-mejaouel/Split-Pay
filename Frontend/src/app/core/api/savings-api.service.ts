@@ -68,6 +68,19 @@ export class SavingsApiService {
     });
   }
 
+  /** `GET /api/savings/goals/admin/all` — admin-wide goal list. */
+  listAllGoals(query: GoalListQuery = {}): Observable<PageResponse<SavingsGoalDto>> {
+    return this.http.get<PageResponse<SavingsGoalDto>>(`${this.base}/goals/admin/all`, {
+      params: this.params({
+        status: query.status,
+        page: query.page,
+        size: query.size,
+        sort: query.sort,
+        direction: query.direction,
+      }),
+    });
+  }
+
   /** `GET /api/savings/goals/{id}`. */
   getGoal(id: string): Observable<SavingsGoalDto> {
     return this.http.get<SavingsGoalDto>(`${this.base}/goals/${id}`);
@@ -88,6 +101,11 @@ export class SavingsApiService {
     return this.http.delete<void>(`${this.base}/goals/${id}`);
   }
 
+  /** `DELETE /api/savings/goals/admin/{id}` — admin-only logical cancellation. */
+  cancelGoalAsAdmin(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/goals/admin/${id}`);
+  }
+
   // ----------------------------------------------------- contributions (CRUD)
 
   /** `GET /api/savings/goals/{goalId}/contributions`. */
@@ -97,6 +115,24 @@ export class SavingsApiService {
   ): Observable<PageResponse<SavingsContributionDto>> {
     return this.http.get<PageResponse<SavingsContributionDto>>(
       `${this.base}/goals/${goalId}/contributions`,
+      {
+        params: this.params({
+          status: query.status,
+          page: query.page,
+          size: query.size,
+          sort: query.sort,
+          direction: query.direction,
+        }),
+      },
+    );
+  }
+
+  /** `GET /api/savings/admin/contributions` — admin-wide contribution list. */
+  listAllContributions(
+    query: ContributionListQuery = {},
+  ): Observable<PageResponse<SavingsContributionDto>> {
+    return this.http.get<PageResponse<SavingsContributionDto>>(
+      `${this.base}/admin/contributions`,
       {
         params: this.params({
           status: query.status,

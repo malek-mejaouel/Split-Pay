@@ -19,7 +19,7 @@ export class NotificationApiService {
   }
 
   list(filter: NotificationFilter = 'all'): Observable<AppNotification[]> {
-    if (environment.useMockData) {
+    if (!environment.liveNotifications) {
       return mockOf(filterNotifications(filter));
     }
     const params = new HttpParams().set('filter', filter);
@@ -27,14 +27,14 @@ export class NotificationApiService {
   }
 
   markAllRead(): Observable<AppNotification[]> {
-    if (environment.useMockData) {
+    if (!environment.liveNotifications) {
       return mockOf(MOCK_NOTIFICATIONS.map((item) => ({ ...item, read: true })));
     }
     return this.http.post<AppNotification[]>(`${this.base}/read-all`, {});
   }
 
   markRead(id: string): Observable<AppNotification> {
-    if (environment.useMockData) {
+    if (!environment.liveNotifications) {
       const found = MOCK_NOTIFICATIONS.find((item) => item.id === id) ?? MOCK_NOTIFICATIONS[0];
       return mockOf({ ...found, read: true });
     }
@@ -43,7 +43,7 @@ export class NotificationApiService {
 
   /** Lightweight endpoint used by the polling loop for the unread badge. */
   badge(): Observable<NotificationBadge> {
-    if (environment.useMockData) {
+    if (!environment.liveNotifications) {
       return mockOf<NotificationBadge>({
         unread: MOCK_NOTIFICATIONS.filter((item) => !item.read).length,
       });

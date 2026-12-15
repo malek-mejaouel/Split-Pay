@@ -119,4 +119,22 @@ public class SavingsContributionController {
         contributionService.delete(currentUserProvider.requireUserId(), id);
         return ResponseEntity.noContent().build();
     }
+
+    @GetMapping("/api/savings/admin/contributions")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Lister toutes les contributions (ADMIN)",
+            description = "Contributions de tous les objectifs et utilisateurs. Admin uniquement.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Liste paginee"),
+            @ApiResponse(responseCode = "403", description = "L'appelant n'est pas ADMIN",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    public ResponseEntity<PageResponse<ContributionResponse>> listAllContributions(
+            @RequestParam(required = false) ContributionStatus status,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String direction) {
+        return ResponseEntity.ok(contributionService.listAllContributions(status, page, size, sort, direction));
+    }
 }

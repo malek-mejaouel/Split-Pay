@@ -22,13 +22,13 @@ import org.springframework.context.annotation.Profile;
 public class OpenApiConfig {
 
     @Bean
-    @Profile("!dev")
+    @Profile("!dev | keycloak")
     OpenAPI keycloakSecuredApi(@Value("${spring.application.name:user-service}") String applicationName) {
         return build(applicationName, "bearerAuth");
     }
 
     @Bean
-    @Profile("dev")
+    @Profile("dev & !keycloak")
     OpenAPI devSecuredApi(@Value("${spring.application.name:user-service}") String applicationName) {
         return build(applicationName, "devUser");
     }

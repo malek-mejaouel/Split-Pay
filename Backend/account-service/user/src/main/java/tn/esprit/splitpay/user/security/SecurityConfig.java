@@ -40,17 +40,22 @@ public class SecurityConfig {
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
-    /** Endpoints reachable without a token: health probes and the API docs. */
+    /**
+     * Endpoints reachable without a token: health probes, the API docs, and the
+     * backend-mediated auth endpoints (the caller has no token yet, or only a
+     * refresh token carried in the body).
+     */
     private static final String[] PUBLIC_PATHS = {
             "/actuator/health", "/actuator/health/**", "/actuator/info",
             "/v3/api-docs", "/v3/api-docs/**",
-            "/swagger-ui.html", "/swagger-ui/**"
+            "/swagger-ui.html", "/swagger-ui/**",
+            "/api/auth/**"
     };
 
     // ---------------------------------------------------------------- default profile
 
     @Bean
-    @Profile("!dev")
+    @Profile("!dev | keycloak")
     SecurityFilterChain keycloakSecurityFilterChain(HttpSecurity http,
                                                     JwtAuthenticationConverter keycloakJwtAuthenticationConverter,
                                                     JsonSecurityErrorHandler securityErrorHandler) throws Exception {
@@ -75,14 +80,14 @@ public class SecurityConfig {
      * cannot eagerly create a decoder - and hit Keycloak - in the dev profile.
      */
     @Bean
-    @Profile("!dev")
+    @Profile("!dev | keycloak")
     JwtDecoder jwtDecoder(@Value("${splitpay.security.issuer-uri}") String issuerUri) {
         return JwtDecoders.fromIssuerLocation(issuerUri);
     }
 
     /** Maps Keycloak's realm_access.roles to Spring ROLE_* authorities. */
     @Bean
-    @Profile("!dev")
+    @Profile("!dev | keycloak")
     JwtAuthenticationConverter keycloakJwtAuthenticationConverter() {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         converter.setPrincipalClaimName("sub");
@@ -104,7 +109,7 @@ public class SecurityConfig {
     // ---------------------------------------------------------------- dev profile
 
     @Bean
-    @Profile("dev")
+    @Profile("dev & !keycloak")
     SecurityFilterChain devSecurityFilterChain(HttpSecurity http,
                                                JsonSecurityErrorHandler securityErrorHandler) throws Exception {
         http
@@ -122,7 +127,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    @Profile("dev")
+    @Profile("dev & !keycloak")
     ApplicationRunner devSecurityWarning() {
         return args -> {
             log.warn("=========================================================================");

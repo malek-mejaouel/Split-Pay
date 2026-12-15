@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 
-import { authGuard, guestGuard } from './core/guards/auth.guard';
+import { adminGuard, authGuard, guestGuard } from './core/guards/auth.guard';
 import { AppShellComponent } from './core/layout/app-shell/app-shell';
 
 /**
@@ -39,7 +39,7 @@ export const routes: Routes = [
         path: 'households/:id',
         title: 'SplitPay · Household',
         loadComponent: () =>
-          import('./features/groups/group-detail/group-detail').then((m) => m.GroupDetailPage),
+          import('./features/groups/group-detail/group-management-detail').then((m) => m.GroupManagementDetailPage),
       },
       {
         path: 'wallet',
@@ -66,6 +66,12 @@ export const routes: Routes = [
         path: 'profile',
         title: 'SplitPay · Settings',
         loadComponent: () => import('./features/profile/profile').then((m) => m.ProfilePage),
+      },
+      {
+        path: 'admin',
+        title: 'SplitPay · Admin',
+        canActivate: [adminGuard],
+        loadComponent: () => import('./features/admin/admin').then((m) => m.AdminPage),
       },
       {
         path: 'design',

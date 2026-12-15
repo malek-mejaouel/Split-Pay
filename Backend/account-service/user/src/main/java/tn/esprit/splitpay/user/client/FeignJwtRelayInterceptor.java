@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * The token value is never logged.
  */
 @Component
-@Profile("!dev")
+@Profile("!dev | keycloak")
 public class FeignJwtRelayInterceptor implements RequestInterceptor {
 
     @Override

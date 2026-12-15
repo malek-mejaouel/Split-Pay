@@ -448,33 +448,6 @@
 }
 
 @media (max-width: 1050px) {
-  .sidebar {
-    width: 78px;
-    padding: 27px 13px;
-  }
-  .sidebar .brand > span:last-child,
-  .sidebar nav p,
-  .sidebar nav button span,
-  .sidebar nav button b,
-  .sidebar-save,
-  .user-mini span,
-  .user-mini app-icon {
-    display: none;
-  }
-  .sidebar nav button {
-    justify-content: center;
-    padding: 12px;
-  }
-  .sidebar nav {
-    margin-top: 35px;
-  }
-  .user-mini {
-    justify-content: center;
-  }
-  .page-wrap {
-    margin-left: 78px;
-    width: calc(100% - 78px);
-  }
   .household-grid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -502,6 +475,10 @@
     display: none;
   }
   .page-wrap {
+    width: 100%;
+    margin: 0;
+  }
+  .app.collapsed .page-wrap {
     width: 100%;
     margin: 0;
   }

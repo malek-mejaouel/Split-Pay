@@ -1,6 +1,7 @@
 package com.splitpay.savings.client;
 
 import com.splitpay.savings.client.dto.KycStatusResponse;
+import com.splitpay.savings.client.dto.CurrentUserIdentityResponse;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import java.util.UUID;
@@ -20,6 +21,12 @@ import org.springframework.web.bind.annotation.PathVariable;
  */
 @FeignClient(name = "user-service", path = "/api/users", fallbackFactory = UserClientFallbackFactory.class)
 public interface UserClient {
+
+    /** Resolves the Keycloak subject to the durable SplitPay profile UUID. */
+    @GetMapping("/me")
+    @CircuitBreaker(name = "userService")
+    @Retry(name = "userService")
+    CurrentUserIdentityResponse getCurrentUser();
 
     /** Contrat interne utilise pour verifier le KYC avant une operation d'epargne. */
     @GetMapping("/{id}/kyc-status")

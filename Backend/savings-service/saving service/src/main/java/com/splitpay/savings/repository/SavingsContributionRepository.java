@@ -22,6 +22,8 @@ public interface SavingsContributionRepository extends JpaRepository<SavingsCont
 
     List<SavingsContribution> findByGoalIdAndStatus(UUID goalId, ContributionStatus status);
 
+    Page<SavingsContribution> findByStatus(ContributionStatus status, Pageable pageable);
+
     boolean existsByTransactionId(UUID transactionId);
 
     boolean existsByTransactionIdAndIdNot(UUID transactionId, UUID id);

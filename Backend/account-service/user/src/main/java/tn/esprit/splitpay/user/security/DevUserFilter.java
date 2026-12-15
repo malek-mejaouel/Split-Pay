@@ -33,7 +33,8 @@ public class DevUserFilter extends OncePerRequestFilter {
             "dev-alice", "STUDENT",
             "dev-bob", "STUDENT",
             "dev-chloe", "STUDENT",
-            "dev-admin", "ADMIN"
+            "dev-admin", "ADMIN",
+            "malekmej@gmail.com", "ADMIN"
     );
 
     @Override

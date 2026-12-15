@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * relayer (voir {@link FeignDevHeaderInterceptor}). Le jeton n'est jamais logue.
  */
 @Component
-@Profile("!dev")
+@Profile("!dev | keycloak")
 public class FeignJwtRelayInterceptor implements RequestInterceptor {
 
     @Override

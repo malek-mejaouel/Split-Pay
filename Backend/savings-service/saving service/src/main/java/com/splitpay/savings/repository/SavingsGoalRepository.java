@@ -25,4 +25,6 @@ public interface SavingsGoalRepository extends JpaRepository<SavingsGoal, UUID> 
     boolean existsByUserIdAndNameIgnoreCase(UUID userId, String name);
 
     boolean existsByUserIdAndNameIgnoreCaseAndIdNot(UUID userId, String name, UUID id);
+
+    Page<SavingsGoal> findByStatus(GoalStatus status, Pageable pageable);
 }

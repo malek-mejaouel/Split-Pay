@@ -16,7 +16,11 @@ import type { AvatarColor, AvatarSize } from '../../../models';
   selector: 'app-avatar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    {{ initials() }}
+    @if (imageUrl()) {
+      <img [src]="imageUrl()" alt="" />
+    } @else {
+      {{ initials() }}
+    }
     @if (status()) {
       <i></i>
     }
@@ -36,6 +40,7 @@ export class AppAvatarComponent {
   readonly initials = input('?');
   readonly color = input<AvatarColor>('lavender');
   readonly size = input<AvatarSize>('md');
+  readonly imageUrl = input<string | null>(null);
   /** Shows the little green "online" dot. */
   readonly status = input(false);
 }

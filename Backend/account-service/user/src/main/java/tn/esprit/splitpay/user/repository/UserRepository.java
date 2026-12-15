@@ -11,7 +11,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     /** Resolves the JWT subject ("sub" claim) to a SplitPay profile. */
     Optional<User> findByKeycloakId(String keycloakId);
 
+    Optional<User> findByEmailIgnoreCase(String email);
+
     boolean existsByKeycloakId(String keycloakId);
 
     boolean existsByEmail(String email);
+
+    boolean existsByEmailIgnoreCase(String email);
 }

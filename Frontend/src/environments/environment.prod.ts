@@ -18,6 +18,13 @@ export const environment = {
    */
   liveUserService: true,
 
+  /**
+   * Backend-mediated Keycloak sign-in: the browser posts to `/api/auth/*` and
+   * never visits a Keycloak-hosted page. The confidential client secret stays
+   * on the backend.
+   */
+  keycloakAuth: true,
+
   /** Savings CRUD also targets the real savings-service. */
   liveSavingsService: true,
 

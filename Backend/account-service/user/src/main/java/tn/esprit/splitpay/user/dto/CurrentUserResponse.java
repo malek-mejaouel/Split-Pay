@@ -18,6 +18,7 @@ public record CurrentUserResponse(
         String kycStatus,
         Instant createdAt,
         Instant updatedAt,
-        BigDecimal walletBalance
+        BigDecimal walletBalance,
+        boolean admin
 ) {
 }

@@ -9,6 +9,9 @@ public final class EventTypes {
     /** Publie ici, consomme par le user-service. */
     public static final String GOAL_REACHED = "goal.reached";
 
+    /** Publie ici, consomme par le notification-service. */
+    public static final String GOAL_CREATED = "goal.created";
+
     private EventTypes() {
     }
 }

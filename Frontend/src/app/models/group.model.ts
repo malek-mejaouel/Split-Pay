@@ -11,6 +11,7 @@ export interface GroupMember {
   avatarColor: AvatarColor;
   /** `true` when this member is the signed-in user. */
   you: boolean;
+  role?: 'OWNER' | 'MEMBER';
 }
 
 /** Net balance of one member inside a group (positive = gets money back). */
@@ -28,6 +29,7 @@ export interface MemberBalance {
 export interface Group {
   id: string;
   name: string;
+  ownerId?: string;
   emoji: string;
   accent: GroupAccent;
   address: string | null;
@@ -56,12 +58,16 @@ export interface GroupSummary {
 /** Payload for `POST /api/groups`. */
 export interface CreateGroupRequest {
   name: string;
-  emoji: string;
-  accent: GroupAccent;
-  memberEmails: string[];
+  description: string | null;
 }
 
-/** Payload for `POST /api/groups/join`. */
-export interface JoinGroupRequest {
-  inviteCode: string;
+/** Account-service `GroupMemberResponse`. */
+export interface GroupMemberRecord {
+  userId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  role: 'OWNER' | 'MEMBER';
+  status: 'ACTIVE' | 'LEFT';
+  joinedAt: string;
 }

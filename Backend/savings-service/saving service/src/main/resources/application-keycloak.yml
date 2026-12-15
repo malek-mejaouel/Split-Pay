@@ -1,0 +1,13 @@
+# Local Keycloak-backed auth using the local PostgreSQL/RabbitMQ settings from
+# dev. The keycloak profile enables Eureka and JWT validation for the full flow.
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:true}
+
+savings:
+  kyc:
+    enforcement-enabled: ${KYC_ENFORCEMENT_ENABLED:true}
+
+logging:
+  level:
+    com.splitpay.savings: INFO

@@ -82,7 +82,7 @@ const DEMO_PASSWORD = 'splitpay123';
           </button>
           <span class="step">SIGN IN</span>
           <h1>Good to see you again</h1>
-          <p>Enter your details to open your SplitPay account.</p>
+          <p>Enter your details to sign in to SplitPay.</p>
           <button type="button" class="google-auth">G&nbsp;&nbsp; Continue with Google</button>
           <div class="social-divider">
             <i></i>
@@ -200,7 +200,7 @@ export class SignInPage {
 
     this.auth.login({ email, password, rememberMe }).subscribe({
       next: () => this.redirectAfterAuth(),
-      // The reason (unknown account, gateway down…) is toasted by the error interceptor.
+      // The reason (invalid credentials, gateway down…) is toasted by the error interceptor.
       error: () => this.submitting.set(false),
     });
   }

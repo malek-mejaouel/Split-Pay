@@ -12,6 +12,7 @@ public enum ErrorCode {
     INVALID_SORT_FIELD,
     MALFORMED_REQUEST,
     UNAUTHORIZED,
+    FORBIDDEN,
     KYC_REQUIRED,
     RESOURCE_NOT_FOUND,
     GOAL_NOT_EDITABLE,
@@ -28,7 +29,7 @@ public enum ErrorCode {
         return switch (this) {
             case RESOURCE_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
-            case KYC_REQUIRED -> HttpStatus.FORBIDDEN;
+            case FORBIDDEN, KYC_REQUIRED -> HttpStatus.FORBIDDEN;
             case GOAL_NOT_EDITABLE, GOAL_NAME_DUPLICATE, GOAL_LIMIT_REACHED,
                     CONTRIBUTION_NOT_EDITABLE, DATA_CONFLICT -> HttpStatus.CONFLICT;
             case UPSTREAM_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;

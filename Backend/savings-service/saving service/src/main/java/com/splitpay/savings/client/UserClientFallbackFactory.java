@@ -2,6 +2,7 @@ package com.splitpay.savings.client;
 
 import com.splitpay.savings.client.dto.KycStatus;
 import com.splitpay.savings.client.dto.KycStatusResponse;
+import com.splitpay.savings.client.dto.CurrentUserIdentityResponse;
 import feign.FeignException;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -23,12 +24,21 @@ public class UserClientFallbackFactory implements FallbackFactory<UserClient> {
 
     @Override
     public UserClient create(Throwable cause) {
-        return id -> {
-            if (cause instanceof FeignException.NotFound) {
-                return new KycStatusResponse(id, KycStatus.NONE);
+        return new UserClient() {
+            @Override
+            public CurrentUserIdentityResponse getCurrentUser() {
+                log.warn("Impossible de resoudre le profil SplitPay courant : {}", cause.getMessage());
+                return new CurrentUserIdentityResponse(null);
             }
-            log.warn("user-service indisponible lors de la verification KYC de {} : {}", id, cause.getMessage());
-            return new KycStatusResponse(id, null);
+
+            @Override
+            public KycStatusResponse getKycStatus(UUID id) {
+                if (cause instanceof FeignException.NotFound) {
+                    return new KycStatusResponse(id, KycStatus.NONE);
+                }
+                log.warn("user-service indisponible lors de la verification KYC de {} : {}", id, cause.getMessage());
+                return new KycStatusResponse(id, null);
+            }
         };
     }
 }
