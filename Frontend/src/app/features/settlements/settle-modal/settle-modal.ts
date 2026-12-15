@@ -4,9 +4,7 @@ import { forkJoin, of, switchMap } from 'rxjs';
 
 import { SettlementApiService } from '@app/core/api/settlement-api.service';
 import { AuthService } from '@app/core/services/auth.service';
-import { ToastService } from '@app/core/services/toast.service';
 import { UiModalService } from '@app/core/services/ui-modal.service';
-import { toUserMessage } from '@app/core/utils/http-error';
 import type { DebtDto, GroupMember } from '@app/models';
 import { AppAvatarComponent } from '@app/shared/components/avatar/avatar';
 import { AppButtonComponent } from '@app/shared/components/button/button';
@@ -136,7 +134,6 @@ export class SettleModalComponent {
   private readonly people = inject(SettlementPeopleService);
   private readonly auth = inject(AuthService);
   private readonly modals = inject(UiModalService);
-  private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 
   protected readonly loading = signal(true);
@@ -168,10 +165,7 @@ export class SettleModalComponent {
         this.selectedId.set(debts[0]?.id ?? null);
         this.loading.set(false);
       },
-      error: (err) => {
-        this.loading.set(false);
-        this.toast.error(toUserMessage(err));
-      },
+      error: () => this.loading.set(false),
     });
   }
 
@@ -209,10 +203,7 @@ export class SettleModalComponent {
         this.saving.set(false);
         this.paid.set({ amount: repayment.amount, currency: debt.currency, payee: this.payee(debt) });
       },
-      error: (err) => {
-        this.saving.set(false);
-        this.toast.error(toUserMessage(err));
-      },
+      error: () => this.saving.set(false),   // the error interceptor already shows a toast
     });
   }
 

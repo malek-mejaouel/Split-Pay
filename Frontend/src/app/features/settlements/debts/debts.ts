@@ -203,7 +203,7 @@ export class DebtsPage {
   protected open(debt: DebtDto): void {
     this.api.getDebt(debt.id).subscribe({
       next: (full) => this.showDetail(full),
-      error: (err) => this.toast.error(toUserMessage(err)),
+      error: () => undefined,   // the error interceptor already shows a toast
     });
   }
 
@@ -240,9 +240,8 @@ export class DebtsPage {
           setTimeout(() => this.refreshActive(debt.id), 2500);
         }
       },
-      error: (err) => {
+      error: () => {
         this.busy.set(false);
-        this.toast.error(toUserMessage(err));
         this.refreshActive(debt.id);
       },
     });
@@ -255,7 +254,7 @@ export class DebtsPage {
         this.toast.success('Debt updated');
         this.refreshActive(debt.id);
       },
-      error: (err) => this.toast.error(toUserMessage(err)),
+      error: () => undefined,   // the error interceptor already shows a toast
     });
   }
 
@@ -265,7 +264,7 @@ export class DebtsPage {
         this.toast.success('Debt cancelled');
         this.refreshActive(debt.id);
       },
-      error: (err) => this.toast.error(toUserMessage(err)),
+      error: () => undefined,   // the error interceptor already shows a toast
     });
   }
 
@@ -279,7 +278,7 @@ export class DebtsPage {
         this.toast.success(`Payment ${result.status.toLowerCase()}`);
         this.refreshActive(debt.id);
       },
-      error: (err) => this.toast.error(toUserMessage(err)),
+      error: () => undefined,   // the error interceptor already shows a toast
     });
   }
 
