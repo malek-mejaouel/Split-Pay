@@ -1,0 +1,339 @@
+<app-page-header
+  eyebrow="SETTLE UP"
+  title="Debts"
+  subtitle="Who owes whom in your households, and every payment made against it."
+>
+  <button appButton icon="plus" (click)="openCreate()">New debt</button>
+</app-page-header>
+
+<!-- Filters -->
+<section appCard class="debts-toolbar">
+  <label class="debts-field">
+    <span>Household</span>
+    <select [value]="groupId()" (change)="onGroup($event)">
+      <option value="ALL">All households</option>
+      @for (group of groups(); track group.id) {
+        <option [value]="group.id">{{ group.name }}</option>
+      }
+    </select>
+  </label>
+
+  <label class="debts-field">
+    <span>Side</span>
+    <select [value]="role()" (change)="onRole($event)">
+      <option value="ALL">I owe & owed to me</option>
+      <option value="DEBTOR">I owe</option>
+      <option value="CREDITOR">Owed to me</option>
+    </select>
+  </label>
+
+  <label class="debts-field">
+    <span>Status</span>
+    <select [value]="status()" (change)="onStatus($event)">
+      <option value="OPEN">Open</option>
+      <option value="ALL">All statuses</option>
+      <option value="PENDING">Pending</option>
+      <option value="PARTIALLY_PAID">Partly paid</option>
+      <option value="OVERDUE">Overdue</option>
+      <option value="SETTLED">Settled</option>
+      <option value="CANCELLED">Cancelled</option>
+    </select>
+  </label>
+</section>
+
+<!-- Household position and suggested payments (only when a household is selected) -->
+@if (balance(); as position) {
+  <section appCard class="debts-panel debts-household">
+    <div class="debts-panel-head">
+      <strong>{{ groupName(position.groupId) }}</strong>
+      <span>Your position in this household</span>
+    </div>
+    <div class="goal-numbers contrib-summary">
+      <div>
+        <span>YOU OWE</span>
+        <strong>{{ money(position.totalIOwe) }}</strong>
+      </div>
+      <div>
+        <span>OWED TO YOU</span>
+        <strong>{{ money(position.totalOwedToMe) }}</strong>
+      </div>
+      <div>
+        <span>NET</span>
+        <strong>{{ money(position.net) }}</strong>
+      </div>
+    </div>
+
+    @if (simplification(); as plan) {
+      @if (plan.transfers.length > 0) {
+        <div class="contrib-head">
+          <strong>Fewest payments to clear the household</strong>
+          <span class="debts-muted">{{ plan.openDebtCount }} open debts → {{ plan.suggestedTransferCount }} payments</span>
+        </div>
+        <div class="contrib-list">
+          @for (transfer of plan.transfers; track $index) {
+            <div class="contrib-row">
+              <div class="contrib-main">
+                <strong>{{ person(transfer.fromUserId).name }} → {{ person(transfer.toUserId).name }}</strong>
+                <small>Suggestion only — nothing is paid automatically</small>
+              </div>
+              <strong>{{ money(transfer.amount, transfer.currency) }}</strong>
+            </div>
+          }
+        </div>
+      }
+    }
+  </section>
+}
+
+@if (loading()) {
+  <app-skeleton />
+} @else if (error()) {
+  <app-error-state
+    title="We couldn’t load your debts"
+    message="Your money is safe. Try again."
+    [retryable]="true"
+    (retried)="reload()"
+  />
+} @else {
+  <section appCard class="debts-panel">
+    <div class="debts-panel-head">
+      <strong>{{ visible().length }} {{ visible().length === 1 ? 'debt' : 'debts' }}</strong>
+      <span>Open a debt to pay it, confirm a cash payment or edit it</span>
+    </div>
+
+    @if (visible().length === 0) {
+      <app-empty-state
+        emoji="🤝"
+        title="Nothing to settle"
+        message="No debt matches these filters. Debts are created from shared expenses, or by hand."
+        actionLabel="New debt"
+        (actioned)="openCreate()"
+      />
+    } @else {
+      <div class="debts-list">
+        <div class="debts-list-head">
+          <span>Debt</span>
+          <span>Paid</span>
+          <span>Due</span>
+          <span>Status</span>
+          <span class="debts-col-actions">Actions</span>
+        </div>
+
+        @for (debt of visible(); track debt.id) {
+          <article class="debts-row">
+            <div class="debts-who">
+              <app-avatar
+                [initials]="person(iAmDebtor(debt) ? debt.creditorId : debt.debtorId).initials"
+                [color]="person(iAmDebtor(debt) ? debt.creditorId : debt.debtorId).avatarColor"
+                size="sm"
+              />
+              <div>
+                <strong>{{ headline(debt) }}</strong>
+                <small>{{ debt.description || 'No description' }} · {{ groupName(debt.groupId) }}</small>
+              </div>
+            </div>
+
+            <div class="debts-progress">
+              <div class="goal-numbers">
+                <strong>{{ money(debt.remainingAmount, debt.currency) }}</strong>
+                <span>left of {{ money(debt.originalAmount, debt.currency) }}</span>
+              </div>
+              <div class="goal-bar"><i [style.width.%]="paidPercent(debt)"></i></div>
+            </div>
+
+            <div class="debts-due">
+              <app-icon name="calendar" [size]="16" />
+              {{ shortDate(debt.dueDate) }}
+            </div>
+
+            <span appTag [tone]="statusTone(debt.status)">{{ statusLabel(debt.status) }}</span>
+
+            <div class="debts-actions">
+              <button appButton variant="ghost" icon="receipt" (click)="open(debt)">Open</button>
+            </div>
+          </article>
+        }
+      </div>
+    }
+  </section>
+}
+
+<!-- Debt detail: pay, manage, payment history -->
+@if (active(); as debt) {
+  <app-modal modalClass="contrib-modal" (closed)="close()">
+    <div class="modal-head">
+      <div>
+        <span>DEBT #{{ debt.id }} · {{ statusLabel(debt.status).toUpperCase() }}</span>
+        <h2>{{ headline(debt) }}</h2>
+      </div>
+      <button type="button" (click)="close()">
+        <app-icon name="close" />
+      </button>
+    </div>
+
+    <div class="goal-numbers contrib-summary">
+      <div>
+        <span>ORIGINAL</span>
+        <strong>{{ money(debt.originalAmount, debt.currency) }}</strong>
+      </div>
+      <div>
+        <span>REMAINING</span>
+        <strong>{{ money(debt.remainingAmount, debt.currency) }}</strong>
+      </div>
+      <div>
+        <span>PAYABLE NOW</span>
+        <strong>{{ money(debt.payableAmount, debt.currency) }}</strong>
+      </div>
+    </div>
+
+    <p class="modal-intro">
+      {{ debt.description || 'No description' }} · due {{ shortDate(debt.dueDate) }}
+      @if (debt.expenseId) { · from a shared expense }
+    </p>
+
+    @if (isOpen(debt) && iAmDebtor(debt)) {
+      <form class="expense-form contrib-form" [formGroup]="repayForm" (ngSubmit)="repay(debt)">
+        <div class="form-grid">
+          <label>
+            Amount
+            <input appInput type="number" min="0.001" step="0.001" formControlName="amount" />
+          </label>
+          <label>
+            Pay with
+            <select formControlName="method" class="debts-select">
+              <option value="WALLET">SplitPay wallet</option>
+              <option value="CASH">Cash (creditor confirms)</option>
+            </select>
+          </label>
+        </div>
+        <div class="modal-footer contrib-form-actions">
+          <button appButton type="submit" icon="send" [disabled]="busy()">
+            {{ busy() ? 'Paying…' : 'Pay' }}
+          </button>
+        </div>
+      </form>
+    }
+
+    @if (isOpen(debt) && iAmCreditor(debt)) {
+      <form class="expense-form contrib-form" [formGroup]="editForm" (ngSubmit)="saveEdit(debt)">
+        <div class="form-grid">
+          <label>
+            Due date
+            <input appInput type="date" formControlName="dueDate" />
+          </label>
+          <label>
+            Description
+            <input appInput type="text" formControlName="description" />
+          </label>
+        </div>
+        <div class="modal-footer contrib-form-actions">
+          <button appButton variant="danger" type="button" (click)="forgive(debt)">Forgive debt</button>
+          <button appButton variant="secondary" type="submit">Save changes</button>
+        </div>
+      </form>
+    }
+
+    <div class="contrib-head">
+      <strong>Payments</strong>
+    </div>
+
+    @if (!debt.repayments || debt.repayments.length === 0) {
+      <app-empty-state emoji="💸" title="No payment yet" message="Payments appear here as soon as they are made." />
+    } @else {
+      <div class="contrib-list">
+        @for (item of debt.repayments; track item.id) {
+          <div class="contrib-row">
+            <div class="contrib-main">
+              <strong>{{ money(item.amount, debt.currency) }}</strong>
+              <small>
+                {{ item.paymentMethod === 'WALLET' ? 'Wallet' : item.paymentMethod === 'CASH' ? 'Cash' : 'Compensation' }}
+                · {{ shortDate(item.paymentDate) }}
+                @if (item.failureReason) { · {{ item.failureReason }} }
+              </small>
+            </div>
+
+            <span appTag [tone]="repaymentTone(item.status)">{{ item.status }}</span>
+
+            <div class="contrib-actions">
+              @if (item.status === 'PENDING' && item.paymentMethod === 'CASH') {
+                @if (iAmCreditor(debt)) {
+                  <button appButton variant="ghost" icon="check" (click)="repaymentAction(debt, item, 'confirm')">
+                    Received
+                  </button>
+                  <button appButton variant="ghost" (click)="repaymentAction(debt, item, 'reject')">Not received</button>
+                }
+                @if (iAmDebtor(debt)) {
+                  <button appButton variant="ghost" (click)="repaymentAction(debt, item, 'cancel')">Cancel</button>
+                }
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </app-modal>
+}
+
+<!-- New manual debt -->
+@if (createOpen()) {
+  <app-modal (closed)="createOpen.set(false)">
+    <form [formGroup]="createForm" (ngSubmit)="submitCreate()">
+      <div class="modal-head">
+        <div>
+          <span>NEW DEBT</span>
+          <h2>Someone owes you</h2>
+        </div>
+        <button type="button" (click)="createOpen.set(false)">
+          <app-icon name="close" />
+        </button>
+      </div>
+
+      <div class="expense-form">
+        <label>
+          Household
+          <select formControlName="groupId" class="debts-select" (change)="onCreateGroup($event)">
+            <option value="" disabled>Choose a household</option>
+            @for (group of groups(); track group.id) {
+              <option [value]="group.id">{{ group.name }}</option>
+            }
+          </select>
+        </label>
+
+        <label>
+          Who owes you
+          <select formControlName="debtorId" class="debts-select">
+            <option value="" disabled>Choose a member</option>
+            @for (member of createMembers(); track member.userId) {
+              <option [value]="member.userId">{{ member.fullName }}</option>
+            }
+          </select>
+        </label>
+
+        <div class="form-grid">
+          <label>
+            Amount (TND)
+            <input appInput type="number" min="0.001" step="0.001" formControlName="amount" />
+          </label>
+          <label>
+            Due date
+            <input appInput type="date" formControlName="dueDate" />
+          </label>
+        </div>
+
+        <label>
+          Description
+          <input appInput type="text" formControlName="description" placeholder="Taxi, concert tickets…" />
+        </label>
+
+        @if (createError(); as message) {
+          <small class="form-error">{{ message }}</small>
+        }
+      </div>
+
+      <div class="modal-footer">
+        <button appButton variant="ghost" type="button" (click)="createOpen.set(false)">Cancel</button>
+        <button appButton type="submit">Create debt</button>
+      </div>
+    </form>
+  </app-modal>
+}

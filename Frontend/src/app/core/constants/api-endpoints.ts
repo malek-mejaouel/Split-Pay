@@ -18,8 +18,8 @@ export const API_PREFIX = {
   wallet: '/api/wallets',
   /** Expense service — expenses and split shares. */
   expenses: '/api/expenses',
-  /** Settlement service — smart settle, one-click payments (backend base path /api/debts). */
-  settlements: '/api/debts',
+  /** Settlement service — debts, repayments, smart settle (backend base path /api/settlements). */
+  settlements: '/api/settlements',
   /** Recurring service — rent, Wi-Fi, utilities. */
   recurring: '/api/recurring',
   /** Savings service — goals and round-ups. */

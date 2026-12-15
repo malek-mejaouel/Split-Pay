@@ -2278,3 +2278,39 @@
     flex-direction: column;
   }
 }
+/* ------------------------------------------------------------- debts (settlement) */
+/* Same table pattern as the savings CRUD. */
+.debts-toolbar { @extend .savings-toolbar; }
+.debts-field { @extend .savings-field; }
+.debts-panel { @extend .savings-panel; margin-bottom: 18px; }
+.debts-panel-head { @extend .savings-panel-head; }
+.debts-list { @extend .savings-list; }
+.debts-list-head { @extend .savings-list-head; }
+.debts-row { @extend .savings-row; }
+.debts-col-actions { @extend .savings-col-actions; }
+.debts-progress { @extend .savings-progress; }
+.debts-due { @extend .savings-deadline; }
+.debts-actions { @extend .savings-actions; }
+.debts-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.debts-who > div {
+  @extend .savings-goal;
+}
+.debts-muted {
+  color: var(--muted);
+  font-size: 9px;
+}
+.debts-select {
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 10px;
+  width: 100%;
+}

@@ -72,6 +72,7 @@ export class AppShellComponent {
   protected readonly overview: readonly NavItem[] = [
     { path: '/dashboard', label: 'Home', icon: 'home' },
     { path: '/households', label: 'Households', icon: 'users' },
+    { path: '/debts', label: 'Debts', icon: 'receipt' },
     { path: '/wallet', label: 'Wallet', icon: 'wallet' },
     { path: '/recurring', label: 'Recurring', icon: 'repeat' },
     { path: '/savings', label: 'Savings', icon: 'target' },
