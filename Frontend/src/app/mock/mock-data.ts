@@ -22,8 +22,9 @@ import type {
   TimelineEntry,
   User,
   UserStats,
-  WalletSummary,
-  WalletTransaction,
+  BudgetDto,
+  
+  
 } from '../models';
 
 /**
@@ -503,59 +504,48 @@ export const MOCK_SETTLEMENT_SUGGESTIONS: readonly SettlementSuggestion[] = [
 ];
 
 /* -------------------------------------------------------------------------- */
-/* Wallet (Wallet service)                                                    */
+/* Budgets (Budget service)                                                   */
 /* -------------------------------------------------------------------------- */
 
-export const MOCK_WALLET_SUMMARY: WalletSummary = {
-  balance: 284.2,
-  currency: 'USD',
-  moneyIn: 624,
-  moneyOut: 339.8,
-  transactionCount: 12,
-  monthlyDelta: 140,
-  cardLast4: '4821',
-};
-
-export const MOCK_WALLET_TRANSACTIONS: readonly WalletTransaction[] = [
+export const MOCK_BUDGETS: readonly BudgetDto[] = [
   {
-    id: 'w-1',
-    direction: 'in',
-    title: 'From Nora Singh',
-    subtitle: 'Maple House settlement',
-    emoji: '💸',
-    amount: 32,
-    currency: 'USD',
-    occurredAt: daysAgo(1, 8, 20),
-  },
-  {
-    id: 'w-2',
-    direction: 'in',
-    title: 'Wallet top up',
-    subtitle: 'Visa ending 2024',
-    emoji: '🏦',
-    amount: 100,
-    currency: 'USD',
-    occurredAt: daysAgo(2, 11, 5),
-  },
-  {
-    id: 'w-3',
-    direction: 'out',
-    title: 'To Leo Kim',
-    subtitle: 'Late night noodles',
-    emoji: '🍜',
-    amount: 13.5,
-    currency: 'USD',
-    occurredAt: daysAgo(2, 21, 42),
-  },
-  {
-    id: 'w-4',
-    direction: 'out',
-    title: 'Round-up transfer',
-    subtitle: 'Summer in Lisbon',
-    emoji: '◌',
-    amount: 4.6,
-    currency: 'USD',
-    occurredAt: daysAgo(3, 19, 30),
+    id: 'b-maple-march',
+    groupId: 'g-maple',
+    createdBy: 'u-maya',
+    name: 'Budget Mars · Maple House',
+    totalAmount: 1200,
+    allocatedAmount: 450,
+    unallocatedAmount: 750,
+    spentAmount: 332.5,
+    startDate: '2026-03-01',
+    endDate: '2026-03-31',
+    status: 'ACTIVE',
+    alertThresholdPercent: 80,
+    createdAt: daysAgo(15),
+    categories: [
+      {
+        id: 'c-food',
+        budgetId: 'b-maple-march',
+        categoryName: 'Nourriture',
+        description: 'Courses et sorties',
+        allocatedAmount: 300,
+        spentAmount: 187.5,
+        remainingAmount: 112.5,
+        usagePercent: 62.5,
+        overBudget: false,
+      },
+      {
+        id: 'c-utilities',
+        budgetId: 'b-maple-march',
+        categoryName: 'Électricité',
+        description: null,
+        allocatedAmount: 150,
+        spentAmount: 145,
+        remainingAmount: 5,
+        usagePercent: 96.7,
+        overBudget: false,
+      },
+    ],
   },
 ];
 

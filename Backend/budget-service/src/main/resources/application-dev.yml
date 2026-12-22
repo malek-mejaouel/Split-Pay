@@ -1,0 +1,21 @@
+# Local development profile: Swagger-driven testing without Keycloak, Eureka or user-service.
+# Activate with: SPRING_PROFILES_ACTIVE=dev
+#
+# NOTE: budget-db is published by docker-compose.infra.yml on host port 5449.
+eureka:
+  client:
+
+        enabled: ${EUREKA_ENABLED:true}
+        register-with-eureka: true
+        fetch-registry: true
+        service-url:
+         defaultZone: http://localhost:8761/eureka/
+
+budget:
+  membership:
+    # No user-service behind the gateway when running standalone in dev.
+    enforcement-enabled: ${MEMBERSHIP_ENFORCEMENT_ENABLED:false}
+
+logging:
+  level:
+    com.splitpay.budget: DEBUG

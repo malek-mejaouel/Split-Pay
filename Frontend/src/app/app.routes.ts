@@ -42,9 +42,9 @@ export const routes: Routes = [
           import('./features/groups/group-detail/group-management-detail').then((m) => m.GroupManagementDetailPage),
       },
       {
-        path: 'wallet',
-        title: 'SplitPay · Wallet',
-        loadComponent: () => import('./features/wallet/wallet').then((m) => m.WalletPage),
+        path: 'budgets',
+        title: 'SplitPay · Budgets',
+        loadComponent: () => import('./features/budget/budget').then((m) => m.BudgetPage),
       },
       {
         path: 'recurring',

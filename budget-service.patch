@@ -1,0 +1,3815 @@
+diff --git a/Backend/README.md b/Backend/README.md
+index 64843c3..08448af 100644
+--- a/Backend/README.md
++++ b/Backend/README.md
+@@ -15,4 +15,5 @@ Un projet Maven par microservice, plus l'infrastructure Spring Cloud.
+ | `savings-service/` | MS6 – épargne par arrondi | 8086 |
+ | `fraud-service/` | MS7 – détection de fraude (technologie avancée) | 8087 |
+ | `notification-service/` | MS8 – commun | 8088 |
++| `budget-service/` | Budgets de groupe, catégories et plafonds | 8089 |
+ | `splitpay-events/` | Bibliothèque partagée des événements | – |
+diff --git a/Backend/api-gateway/src/main/resources/application.properties b/Backend/api-gateway/src/main/resources/application.properties
+index 3ca6d7d..a3354d5 100644
+--- a/Backend/api-gateway/src/main/resources/application.properties
++++ b/Backend/api-gateway/src/main/resources/application.properties
+@@ -83,6 +83,10 @@ spring.cloud.gateway.server.webflux.routes[7].id=notification-service
+ spring.cloud.gateway.server.webflux.routes[7].uri=lb://NOTIFICATION-SERVICE
+ spring.cloud.gateway.server.webflux.routes[7].predicates[0]=Path=/api/notifications/**
+ 
++spring.cloud.gateway.server.webflux.routes[8].id=budget-service
++spring.cloud.gateway.server.webflux.routes[8].uri=lb://BUDGET-SERVICE
++spring.cloud.gateway.server.webflux.routes[8].predicates[0]=Path=/api/budgets/**
++
+ # NOTE: /api/wallets/transfers is intentionally not exposed publicly
+ # (internal service-to-service call only) - see Dossier_Technique.md section 6.
+ 
+diff --git a/Backend/budget-service/.gitattributes b/Backend/budget-service/.gitattributes
+new file mode 100644
+index 0000000..0ac0d33
+--- /dev/null
++++ b/Backend/budget-service/.gitattributes
+@@ -0,0 +1,2 @@
++/mvnw text eol=lf
++*.cmd text eol=crlf
+diff --git a/Backend/budget-service/.gitignore b/Backend/budget-service/.gitignore
+new file mode 100644
+index 0000000..667aaef
+--- /dev/null
++++ b/Backend/budget-service/.gitignore
+@@ -0,0 +1,33 @@
++HELP.md
++target/
++.mvn/wrapper/maven-wrapper.jar
++!**/src/main/**/target/
++!**/src/test/**/target/
++
++### STS ###
++.apt_generated
++.classpath
++.factorypath
++.project
++.settings
++.springBeans
++.sts4-cache
++
++### IntelliJ IDEA ###
++.idea
++*.iws
++*.iml
++*.ipr
++
++### NetBeans ###
++/nbproject/private/
++/nbbuild/
++/dist/
++/nbdist/
++/.nb-gradle/
++build/
++!**/src/main/**/build/
++!**/src/test/**/build/
++
++### VS Code ###
++.vscode/
+diff --git a/Backend/budget-service/.mvn/wrapper/maven-wrapper.properties b/Backend/budget-service/.mvn/wrapper/maven-wrapper.properties
+new file mode 100644
+index 0000000..bb58b3c
+--- /dev/null
++++ b/Backend/budget-service/.mvn/wrapper/maven-wrapper.properties
+@@ -0,0 +1,3 @@
++wrapperVersion=3.3.4
++distributionType=only-script
++distributionUrl=https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/apache-maven-3.10.0-bin.zip
+diff --git a/Backend/budget-service/README.md b/Backend/budget-service/README.md
+new file mode 100644
+index 0000000..cf588f7
+--- /dev/null
++++ b/Backend/budget-service/README.md
+@@ -0,0 +1,73 @@
++# budget-service
++
++| | |
++|---|---|
++| **Responsable** | à compléter |
++| **Port** | 8089 |
++| **Base de données** | PostgreSQL `budget_db` (dédiée à ce service, port hôte 5449) |
++| **Nom Eureka** | `BUDGET-SERVICE` |
++| **Route Gateway** | `/api/budgets/**` → `lb://BUDGET-SERVICE` |
++
++## Responsabilités
++Permettre aux membres d'un groupe de définir un budget global sur une période et de le répartir en catégories avec un plafond. Le service suit le cumul dépensé par catégorie et alerte quand un seuil est atteint. Il ne gère ni les dépenses (expense-service), ni les groupes (user-service), ni l'argent (wallet-service).
++
++## Modèle de données (relation 1–N)
++- **Budget** : `id`, `groupId` (réf. externe), `createdBy` (réf. externe, JWT), `name`, `totalAmount`, `startDate`, `endDate`, `status` (`ACTIVE`/`CLOSED`/`CANCELLED`), `alertThresholdPercent`.
++- **BudgetCategory** : `id`, `budgetId` (FK), `categoryName`, `allocatedAmount`, `description`, plus `spentAmount` (cumul alimenté par événements) et `thresholdNotified` (anti-doublon d'alerte).
++- Table technique `processed_events` (idempotence des consommateurs), comme les autres services.
++
++Règles : somme des plafonds ≤ total ; nom de catégorie unique par budget ; pas deux budgets `ACTIVE` qui se chevauchent pour un même groupe ; un budget non `ACTIVE` n'est plus modifiable.
++
++## API (via la Gateway : `http://localhost:8080/api/budgets/...`)
++| Méthode | Chemin | Rôle |
++|---|---|---|
++| POST | `/api/budgets` | Créer un budget (catégories initiales optionnelles) |
++| GET | `/api/budgets?groupId=&status=` | Lister les budgets d'un groupe |
++| GET | `/api/budgets/{id}` | Budget + catégories, cumuls, écarts |
++| PUT | `/api/budgets/{id}` | Modifier nom, total, période, seuil |
++| PATCH | `/api/budgets/{id}/status` | Passer en `ACTIVE` / `CLOSED` / `CANCELLED` |
++| DELETE | `/api/budgets/{id}` | Supprimer |
++| GET | `/api/budgets/{id}/categories` | Dépenses par catégorie vs plafonds |
++| POST | `/api/budgets/{id}/categories` | Ajouter une catégorie |
++| PUT | `/api/budgets/{id}/categories/{categoryId}` | Modifier plafond, nom, description |
++| DELETE | `/api/budgets/{id}/categories/{categoryId}` | Supprimer une catégorie |
++| GET | `/api/budgets/availability?groupId=&category=&date=&amount=` | **Appelé par expense-service** : montant disponible |
++
++`availability` répond `budgetDefined=false` (et non une erreur) si le groupe n'a pas de budget actif ou si la catégorie n'existe pas : l'appelant décide s'il accepte la dépense.
++
++## Interactions
++- **Appel synchrone sortant (OpenFeign)** : `GET user-service /api/groups/{id}/members` pour vérifier l'appartenance de l'appelant au groupe. Resilience4j (circuit breaker + retry + fallback) : `403` pas membre, `404` groupe inconnu, `503` si user-service est en panne (jamais confondu avec un refus).
++- **Appel synchrone entrant** : `GET /api/budgets/availability` (expense-service → budget-service).
++- **Événement consommé (RabbitMQ)** : `expense.created` (+1 au cumul) et `expense.cancelled` (−1), file `budget.queue`, idempotent.
++- **Événement publié (RabbitMQ)** : `budget.threshold-reached` → notification-service. Émis une seule fois quand une catégorie atteint son seuil ; ré-armé si elle repasse en dessous.
++
++### Contrat d'événements
++`expense.created` / `expense.cancelled` doivent porter dans `data` (à convenir avec expense-service) :
++```json
++{ "expenseId": "uuid", "groupId": "uuid", "amount": 45.50, "category": "Courses alimentaires", "expenseDate": "2026-12-16" }
++```
++`expenseDate` est facultatif (à défaut : date de l'événement). Un événement sans `groupId`/`amount`/`category`, ou dont la catégorie n'existe pas dans le budget actif, est ignoré.
++
++`budget.threshold-reached` :
++```json
++{ "budgetId": "uuid", "groupId": "uuid", "userId": "uuid (créateur)", "budgetName": "Budget décembre",
++  "categoryName": "Courses alimentaires", "allocatedAmount": 600.00, "spentAmount": 480.00,
++  "usagePercent": 80.00, "thresholdPercent": 80 }
++```
++
++## Lancer en local
++```powershell
++docker compose -f docker-compose.infra.yml up -d budget-db rabbitmq
++cd Backend/budget-service
++# Autonome (Swagger, sans Keycloak/Eureka/user-service) :
++$env:SPRING_PROFILES_ACTIVE="dev"
++.\mvnw.cmd spring-boot:run
++# Flux complet (Keycloak + Eureka + vérification d'appartenance réelle) :
++$env:SPRING_PROFILES_ACTIVE="dev,keycloak"
++.\mvnw.cmd spring-boot:run
++```
++Swagger : http://localhost:8089/swagger-ui.html. En profil `dev`, l'identité vient de l'en-tête `X-Dev-User` (`dev-alice`, `dev-bob`…). Le schéma est créé au démarrage par `db/init.sql` (idempotent).
++
++## Règles à respecter
++- Montants en `BigDecimal` (jamais `double`) ; `userId` toujours lu dans le JWT.
++- Consommateurs d'événements **idempotents** (table `processed_events`).
+diff --git a/Backend/budget-service/mvnw b/Backend/budget-service/mvnw
+new file mode 100644
+index 0000000..bd8896b
+--- /dev/null
++++ b/Backend/budget-service/mvnw
+@@ -0,0 +1,295 @@
++#!/bin/sh
++# ----------------------------------------------------------------------------
++# Licensed to the Apache Software Foundation (ASF) under one
++# or more contributor license agreements.  See the NOTICE file
++# distributed with this work for additional information
++# regarding copyright ownership.  The ASF licenses this file
++# to you under the Apache License, Version 2.0 (the
++# "License"); you may not use this file except in compliance
++# with the License.  You may obtain a copy of the License at
++#
++#    http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing,
++# software distributed under the License is distributed on an
++# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
++# KIND, either express or implied.  See the License for the
++# specific language governing permissions and limitations
++# under the License.
++# ----------------------------------------------------------------------------
++
++# ----------------------------------------------------------------------------
++# Apache Maven Wrapper startup batch script, version 3.3.4
++#
++# Optional ENV vars
++# -----------------
++#   JAVA_HOME - location of a JDK home dir, required when download maven via java source
++#   MVNW_REPOURL - repo url base for downloading maven distribution
++#   MVNW_USERNAME/MVNW_PASSWORD - user and password for downloading maven
++#   MVNW_VERBOSE - true: enable verbose log; debug: trace the mvnw script; others: silence the output
++# ----------------------------------------------------------------------------
++
++set -euf
++[ "${MVNW_VERBOSE-}" != debug ] || set -x
++
++# OS specific support.
++native_path() { printf %s\\n "$1"; }
++case "$(uname)" in
++CYGWIN* | MINGW*)
++  [ -z "${JAVA_HOME-}" ] || JAVA_HOME="$(cygpath --unix "$JAVA_HOME")"
++  native_path() { cygpath --path --windows "$1"; }
++  ;;
++esac
++
++# set JAVACMD and JAVACCMD
++set_java_home() {
++  # For Cygwin and MinGW, ensure paths are in Unix format before anything is touched
++  if [ -n "${JAVA_HOME-}" ]; then
++    if [ -x "$JAVA_HOME/jre/sh/java" ]; then
++      # IBM's JDK on AIX uses strange locations for the executables
++      JAVACMD="$JAVA_HOME/jre/sh/java"
++      JAVACCMD="$JAVA_HOME/jre/sh/javac"
++    else
++      JAVACMD="$JAVA_HOME/bin/java"
++      JAVACCMD="$JAVA_HOME/bin/javac"
++
++      if [ ! -x "$JAVACMD" ] || [ ! -x "$JAVACCMD" ]; then
++        echo "The JAVA_HOME environment variable is not defined correctly, so mvnw cannot run." >&2
++        echo "JAVA_HOME is set to \"$JAVA_HOME\", but \"\$JAVA_HOME/bin/java\" or \"\$JAVA_HOME/bin/javac\" does not exist." >&2
++        return 1
++      fi
++    fi
++  else
++    JAVACMD="$(
++      'set' +e
++      'unset' -f command 2>/dev/null
++      'command' -v java
++    )" || :
++    JAVACCMD="$(
++      'set' +e
++      'unset' -f command 2>/dev/null
++      'command' -v javac
++    )" || :
++
++    if [ ! -x "${JAVACMD-}" ] || [ ! -x "${JAVACCMD-}" ]; then
++      echo "The java/javac command does not exist in PATH nor is JAVA_HOME set, so mvnw cannot run." >&2
++      return 1
++    fi
++  fi
++}
++
++# hash string like Java String::hashCode
++hash_string() {
++  str="${1:-}" h=0
++  while [ -n "$str" ]; do
++    char="${str%"${str#?}"}"
++    h=$(((h * 31 + $(LC_CTYPE=C printf %d "'$char")) % 4294967296))
++    str="${str#?}"
++  done
++  printf %x\\n $h
++}
++
++verbose() { :; }
++[ "${MVNW_VERBOSE-}" != true ] || verbose() { printf %s\\n "${1-}"; }
++
++die() {
++  printf %s\\n "$1" >&2
++  exit 1
++}
++
++trim() {
++  # MWRAPPER-139:
++  #   Trims trailing and leading whitespace, carriage returns, tabs, and linefeeds.
++  #   Needed for removing poorly interpreted newline sequences when running in more
++  #   exotic environments such as mingw bash on Windows.
++  printf "%s" "${1}" | tr -d '[:space:]'
++}
++
++scriptDir="$(dirname "$0")"
++scriptName="$(basename "$0")"
++
++# parse distributionUrl and optional distributionSha256Sum, requires .mvn/wrapper/maven-wrapper.properties
++while IFS="=" read -r key value; do
++  case "${key-}" in
++  distributionUrl) distributionUrl=$(trim "${value-}") ;;
++  distributionSha256Sum) distributionSha256Sum=$(trim "${value-}") ;;
++  esac
++done <"$scriptDir/.mvn/wrapper/maven-wrapper.properties"
++[ -n "${distributionUrl-}" ] || die "cannot read distributionUrl property in $scriptDir/.mvn/wrapper/maven-wrapper.properties"
++
++case "${distributionUrl##*/}" in
++maven-mvnd-*bin.*)
++  MVN_CMD=mvnd.sh _MVNW_REPO_PATTERN=/maven/mvnd/
++  case "${PROCESSOR_ARCHITECTURE-}${PROCESSOR_ARCHITEW6432-}:$(uname -a)" in
++  *AMD64:CYGWIN* | *AMD64:MINGW*) distributionPlatform=windows-amd64 ;;
++  :Darwin*x86_64) distributionPlatform=darwin-amd64 ;;
++  :Darwin*arm64) distributionPlatform=darwin-aarch64 ;;
++  :Linux*x86_64*) distributionPlatform=linux-amd64 ;;
++  *)
++    echo "Cannot detect native platform for mvnd on $(uname)-$(uname -m), use pure java version" >&2
++    distributionPlatform=linux-amd64
++    ;;
++  esac
++  distributionUrl="${distributionUrl%-bin.*}-$distributionPlatform.zip"
++  ;;
++maven-mvnd-*) MVN_CMD=mvnd.sh _MVNW_REPO_PATTERN=/maven/mvnd/ ;;
++*) MVN_CMD="mvn${scriptName#mvnw}" _MVNW_REPO_PATTERN=/org/apache/maven/ ;;
++esac
++
++# apply MVNW_REPOURL and calculate MAVEN_HOME
++# maven home pattern: ~/.m2/wrapper/dists/{apache-maven-<version>,maven-mvnd-<version>-<platform>}/<hash>
++[ -z "${MVNW_REPOURL-}" ] || distributionUrl="$MVNW_REPOURL$_MVNW_REPO_PATTERN${distributionUrl#*"$_MVNW_REPO_PATTERN"}"
++distributionUrlName="${distributionUrl##*/}"
++distributionUrlNameMain="${distributionUrlName%.*}"
++distributionUrlNameMain="${distributionUrlNameMain%-bin}"
++MAVEN_USER_HOME="${MAVEN_USER_HOME:-${HOME}/.m2}"
++MAVEN_HOME="${MAVEN_USER_HOME}/wrapper/dists/${distributionUrlNameMain-}/$(hash_string "$distributionUrl")"
++
++exec_maven() {
++  unset MVNW_VERBOSE MVNW_USERNAME MVNW_PASSWORD MVNW_REPOURL || :
++  exec "$MAVEN_HOME/bin/$MVN_CMD" "$@" || die "cannot exec $MAVEN_HOME/bin/$MVN_CMD"
++}
++
++if [ -d "$MAVEN_HOME" ]; then
++  verbose "found existing MAVEN_HOME at $MAVEN_HOME"
++  exec_maven "$@"
++fi
++
++case "${distributionUrl-}" in
++*?-bin.zip | *?maven-mvnd-?*-?*.zip) ;;
++*) die "distributionUrl is not valid, must match *-bin.zip or maven-mvnd-*.zip, but found '${distributionUrl-}'" ;;
++esac
++
++# prepare tmp dir
++if TMP_DOWNLOAD_DIR="$(mktemp -d)" && [ -d "$TMP_DOWNLOAD_DIR" ]; then
++  clean() { rm -rf -- "$TMP_DOWNLOAD_DIR"; }
++  trap clean HUP INT TERM EXIT
++else
++  die "cannot create temp dir"
++fi
++
++mkdir -p -- "${MAVEN_HOME%/*}"
++
++# Download and Install Apache Maven
++verbose "Couldn't find MAVEN_HOME, downloading and installing it ..."
++verbose "Downloading from: $distributionUrl"
++verbose "Downloading to: $TMP_DOWNLOAD_DIR/$distributionUrlName"
++
++# select .zip or .tar.gz
++if ! command -v unzip >/dev/null; then
++  distributionUrl="${distributionUrl%.zip}.tar.gz"
++  distributionUrlName="${distributionUrl##*/}"
++fi
++
++# verbose opt
++__MVNW_QUIET_WGET=--quiet __MVNW_QUIET_CURL=--silent __MVNW_QUIET_UNZIP=-q __MVNW_QUIET_TAR=''
++[ "${MVNW_VERBOSE-}" != true ] || __MVNW_QUIET_WGET='' __MVNW_QUIET_CURL='' __MVNW_QUIET_UNZIP='' __MVNW_QUIET_TAR=v
++
++# normalize http auth
++case "${MVNW_PASSWORD:+has-password}" in
++'') MVNW_USERNAME='' MVNW_PASSWORD='' ;;
++has-password) [ -n "${MVNW_USERNAME-}" ] || MVNW_USERNAME='' MVNW_PASSWORD='' ;;
++esac
++
++if [ -z "${MVNW_USERNAME-}" ] && command -v wget >/dev/null; then
++  verbose "Found wget ... using wget"
++  wget ${__MVNW_QUIET_WGET:+"$__MVNW_QUIET_WGET"} "$distributionUrl" -O "$TMP_DOWNLOAD_DIR/$distributionUrlName" || die "wget: Failed to fetch $distributionUrl"
++elif [ -z "${MVNW_USERNAME-}" ] && command -v curl >/dev/null; then
++  verbose "Found curl ... using curl"
++  curl ${__MVNW_QUIET_CURL:+"$__MVNW_QUIET_CURL"} -f -L -o "$TMP_DOWNLOAD_DIR/$distributionUrlName" "$distributionUrl" || die "curl: Failed to fetch $distributionUrl"
++elif set_java_home; then
++  verbose "Falling back to use Java to download"
++  javaSource="$TMP_DOWNLOAD_DIR/Downloader.java"
++  targetZip="$TMP_DOWNLOAD_DIR/$distributionUrlName"
++  cat >"$javaSource" <<-END
++	public class Downloader extends java.net.Authenticator
++	{
++	  protected java.net.PasswordAuthentication getPasswordAuthentication()
++	  {
++	    return new java.net.PasswordAuthentication( System.getenv( "MVNW_USERNAME" ), System.getenv( "MVNW_PASSWORD" ).toCharArray() );
++	  }
++	  public static void main( String[] args ) throws Exception
++	  {
++	    setDefault( new Downloader() );
++	    java.nio.file.Files.copy( java.net.URI.create( args[0] ).toURL().openStream(), java.nio.file.Paths.get( args[1] ).toAbsolutePath().normalize() );
++	  }
++	}
++	END
++  # For Cygwin/MinGW, switch paths to Windows format before running javac and java
++  verbose " - Compiling Downloader.java ..."
++  "$(native_path "$JAVACCMD")" "$(native_path "$javaSource")" || die "Failed to compile Downloader.java"
++  verbose " - Running Downloader.java ..."
++  "$(native_path "$JAVACMD")" -cp "$(native_path "$TMP_DOWNLOAD_DIR")" Downloader "$distributionUrl" "$(native_path "$targetZip")"
++fi
++
++# If specified, validate the SHA-256 sum of the Maven distribution zip file
++if [ -n "${distributionSha256Sum-}" ]; then
++  distributionSha256Result=false
++  if [ "$MVN_CMD" = mvnd.sh ]; then
++    echo "Checksum validation is not supported for maven-mvnd." >&2
++    echo "Please disable validation by removing 'distributionSha256Sum' from your maven-wrapper.properties." >&2
++    exit 1
++  elif command -v sha256sum >/dev/null; then
++    if echo "$distributionSha256Sum  $TMP_DOWNLOAD_DIR/$distributionUrlName" | sha256sum -c - >/dev/null 2>&1; then
++      distributionSha256Result=true
++    fi
++  elif command -v shasum >/dev/null; then
++    if echo "$distributionSha256Sum  $TMP_DOWNLOAD_DIR/$distributionUrlName" | shasum -a 256 -c >/dev/null 2>&1; then
++      distributionSha256Result=true
++    fi
++  else
++    echo "Checksum validation was requested but neither 'sha256sum' or 'shasum' are available." >&2
++    echo "Please install either command, or disable validation by removing 'distributionSha256Sum' from your maven-wrapper.properties." >&2
++    exit 1
++  fi
++  if [ $distributionSha256Result = false ]; then
++    echo "Error: Failed to validate Maven distribution SHA-256, your Maven distribution might be compromised." >&2
++    echo "If you updated your Maven version, you need to update the specified distributionSha256Sum property." >&2
++    exit 1
++  fi
++fi
++
++# unzip and move
++if command -v unzip >/dev/null; then
++  unzip ${__MVNW_QUIET_UNZIP:+"$__MVNW_QUIET_UNZIP"} "$TMP_DOWNLOAD_DIR/$distributionUrlName" -d "$TMP_DOWNLOAD_DIR" || die "failed to unzip"
++else
++  tar xzf${__MVNW_QUIET_TAR:+"$__MVNW_QUIET_TAR"} "$TMP_DOWNLOAD_DIR/$distributionUrlName" -C "$TMP_DOWNLOAD_DIR" || die "failed to untar"
++fi
++
++# Find the actual extracted directory name (handles snapshots where filename != directory name)
++actualDistributionDir=""
++
++# First try the expected directory name (for regular distributions)
++if [ -d "$TMP_DOWNLOAD_DIR/$distributionUrlNameMain" ]; then
++  if [ -f "$TMP_DOWNLOAD_DIR/$distributionUrlNameMain/bin/$MVN_CMD" ]; then
++    actualDistributionDir="$distributionUrlNameMain"
++  fi
++fi
++
++# If not found, search for any directory with the Maven executable (for snapshots)
++if [ -z "$actualDistributionDir" ]; then
++  # enable globbing to iterate over items
++  set +f
++  for dir in "$TMP_DOWNLOAD_DIR"/*; do
++    if [ -d "$dir" ]; then
++      if [ -f "$dir/bin/$MVN_CMD" ]; then
++        actualDistributionDir="$(basename "$dir")"
++        break
++      fi
++    fi
++  done
++  set -f
++fi
++
++if [ -z "$actualDistributionDir" ]; then
++  verbose "Contents of $TMP_DOWNLOAD_DIR:"
++  verbose "$(ls -la "$TMP_DOWNLOAD_DIR")"
++  die "Could not find Maven distribution directory in extracted archive"
++fi
++
++verbose "Found extracted Maven distribution directory: $actualDistributionDir"
++printf %s\\n "$distributionUrl" >"$TMP_DOWNLOAD_DIR/$actualDistributionDir/mvnw.url"
++mv -- "$TMP_DOWNLOAD_DIR/$actualDistributionDir" "$MAVEN_HOME" || [ -d "$MAVEN_HOME" ] || die "fail to move MAVEN_HOME"
++
++clean || :
++exec_maven "$@"
+diff --git a/Backend/budget-service/mvnw.cmd b/Backend/budget-service/mvnw.cmd
+new file mode 100644
+index 0000000..92450f9
+--- /dev/null
++++ b/Backend/budget-service/mvnw.cmd
+@@ -0,0 +1,189 @@
++<# : batch portion
++@REM ----------------------------------------------------------------------------
++@REM Licensed to the Apache Software Foundation (ASF) under one
++@REM or more contributor license agreements.  See the NOTICE file
++@REM distributed with this work for additional information
++@REM regarding copyright ownership.  The ASF licenses this file
++@REM to you under the Apache License, Version 2.0 (the
++@REM "License"); you may not use this file except in compliance
++@REM with the License.  You may obtain a copy of the License at
++@REM
++@REM    http://www.apache.org/licenses/LICENSE-2.0
++@REM
++@REM Unless required by applicable law or agreed to in writing,
++@REM software distributed under the License is distributed on an
++@REM "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
++@REM KIND, either express or implied.  See the License for the
++@REM specific language governing permissions and limitations
++@REM under the License.
++@REM ----------------------------------------------------------------------------
++
++@REM ----------------------------------------------------------------------------
++@REM Apache Maven Wrapper startup batch script, version 3.3.4
++@REM
++@REM Optional ENV vars
++@REM   MVNW_REPOURL - repo url base for downloading maven distribution
++@REM   MVNW_USERNAME/MVNW_PASSWORD - user and password for downloading maven
++@REM   MVNW_VERBOSE - true: enable verbose log; others: silence the output
++@REM ----------------------------------------------------------------------------
++
++@IF "%__MVNW_ARG0_NAME__%"=="" (SET __MVNW_ARG0_NAME__=%~nx0)
++@SET __MVNW_CMD__=
++@SET __MVNW_ERROR__=
++@SET __MVNW_PSMODULEP_SAVE=%PSModulePath%
++@SET PSModulePath=
++@FOR /F "usebackq tokens=1* delims==" %%A IN (`powershell -noprofile "& {$scriptDir='%~dp0'; $script='%__MVNW_ARG0_NAME__%'; icm -ScriptBlock ([Scriptblock]::Create((Get-Content -Raw '%~f0'))) -NoNewScope}"`) DO @(
++  IF "%%A"=="MVN_CMD" (set __MVNW_CMD__=%%B) ELSE IF "%%B"=="" (echo %%A) ELSE (echo %%A=%%B)
++)
++@SET PSModulePath=%__MVNW_PSMODULEP_SAVE%
++@SET __MVNW_PSMODULEP_SAVE=
++@SET __MVNW_ARG0_NAME__=
++@SET MVNW_USERNAME=
++@SET MVNW_PASSWORD=
++@IF NOT "%__MVNW_CMD__%"=="" ("%__MVNW_CMD__%" %*)
++@echo Cannot start maven from wrapper >&2 && exit /b 1
++@GOTO :EOF
++: end batch / begin powershell #>
++
++$ErrorActionPreference = "Stop"
++if ($env:MVNW_VERBOSE -eq "true") {
++  $VerbosePreference = "Continue"
++}
++
++# calculate distributionUrl, requires .mvn/wrapper/maven-wrapper.properties
++$distributionUrl = (Get-Content -Raw "$scriptDir/.mvn/wrapper/maven-wrapper.properties" | ConvertFrom-StringData).distributionUrl
++if (!$distributionUrl) {
++  Write-Error "cannot read distributionUrl property in $scriptDir/.mvn/wrapper/maven-wrapper.properties"
++}
++
++switch -wildcard -casesensitive ( $($distributionUrl -replace '^.*/','') ) {
++  "maven-mvnd-*" {
++    $USE_MVND = $true
++    $distributionUrl = $distributionUrl -replace '-bin\.[^.]*$',"-windows-amd64.zip"
++    $MVN_CMD = "mvnd.cmd"
++    break
++  }
++  default {
++    $USE_MVND = $false
++    $MVN_CMD = $script -replace '^mvnw','mvn'
++    break
++  }
++}
++
++# apply MVNW_REPOURL and calculate MAVEN_HOME
++# maven home pattern: ~/.m2/wrapper/dists/{apache-maven-<version>,maven-mvnd-<version>-<platform>}/<hash>
++if ($env:MVNW_REPOURL) {
++  $MVNW_REPO_PATTERN = if ($USE_MVND -eq $False) { "/org/apache/maven/" } else { "/maven/mvnd/" }
++  $distributionUrl = "$env:MVNW_REPOURL$MVNW_REPO_PATTERN$($distributionUrl -replace "^.*$MVNW_REPO_PATTERN",'')"
++}
++$distributionUrlName = $distributionUrl -replace '^.*/',''
++$distributionUrlNameMain = $distributionUrlName -replace '\.[^.]*$','' -replace '-bin$',''
++
++$MAVEN_M2_PATH = "$HOME/.m2"
++if ($env:MAVEN_USER_HOME) {
++  $MAVEN_M2_PATH = "$env:MAVEN_USER_HOME"
++}
++
++if (-not (Test-Path -Path $MAVEN_M2_PATH)) {
++    New-Item -Path $MAVEN_M2_PATH -ItemType Directory | Out-Null
++}
++
++$MAVEN_WRAPPER_DISTS = $null
++if ((Get-Item $MAVEN_M2_PATH).Target[0] -eq $null) {
++  $MAVEN_WRAPPER_DISTS = "$MAVEN_M2_PATH/wrapper/dists"
++} else {
++  $MAVEN_WRAPPER_DISTS = (Get-Item $MAVEN_M2_PATH).Target[0] + "/wrapper/dists"
++}
++
++$MAVEN_HOME_PARENT = "$MAVEN_WRAPPER_DISTS/$distributionUrlNameMain"
++$MAVEN_HOME_NAME = ([System.Security.Cryptography.SHA256]::Create().ComputeHash([byte[]][char[]]$distributionUrl) | ForEach-Object {$_.ToString("x2")}) -join ''
++$MAVEN_HOME = "$MAVEN_HOME_PARENT/$MAVEN_HOME_NAME"
++
++if (Test-Path -Path "$MAVEN_HOME" -PathType Container) {
++  Write-Verbose "found existing MAVEN_HOME at $MAVEN_HOME"
++  Write-Output "MVN_CMD=$MAVEN_HOME/bin/$MVN_CMD"
++  exit $?
++}
++
++if (! $distributionUrlNameMain -or ($distributionUrlName -eq $distributionUrlNameMain)) {
++  Write-Error "distributionUrl is not valid, must end with *-bin.zip, but found $distributionUrl"
++}
++
++# prepare tmp dir
++$TMP_DOWNLOAD_DIR_HOLDER = New-TemporaryFile
++$TMP_DOWNLOAD_DIR = New-Item -Itemtype Directory -Path "$TMP_DOWNLOAD_DIR_HOLDER.dir"
++$TMP_DOWNLOAD_DIR_HOLDER.Delete() | Out-Null
++trap {
++  if ($TMP_DOWNLOAD_DIR.Exists) {
++    try { Remove-Item $TMP_DOWNLOAD_DIR -Recurse -Force | Out-Null }
++    catch { Write-Warning "Cannot remove $TMP_DOWNLOAD_DIR" }
++  }
++}
++
++New-Item -Itemtype Directory -Path "$MAVEN_HOME_PARENT" -Force | Out-Null
++
++# Download and Install Apache Maven
++Write-Verbose "Couldn't find MAVEN_HOME, downloading and installing it ..."
++Write-Verbose "Downloading from: $distributionUrl"
++Write-Verbose "Downloading to: $TMP_DOWNLOAD_DIR/$distributionUrlName"
++
++$webclient = New-Object System.Net.WebClient
++if ($env:MVNW_USERNAME -and $env:MVNW_PASSWORD) {
++  $webclient.Credentials = New-Object System.Net.NetworkCredential($env:MVNW_USERNAME, $env:MVNW_PASSWORD)
++}
++[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
++$webclient.DownloadFile($distributionUrl, "$TMP_DOWNLOAD_DIR/$distributionUrlName") | Out-Null
++
++# If specified, validate the SHA-256 sum of the Maven distribution zip file
++$distributionSha256Sum = (Get-Content -Raw "$scriptDir/.mvn/wrapper/maven-wrapper.properties" | ConvertFrom-StringData).distributionSha256Sum
++if ($distributionSha256Sum) {
++  if ($USE_MVND) {
++    Write-Error "Checksum validation is not supported for maven-mvnd. `nPlease disable validation by removing 'distributionSha256Sum' from your maven-wrapper.properties."
++  }
++  Import-Module $PSHOME\Modules\Microsoft.PowerShell.Utility -Function Get-FileHash
++  if ((Get-FileHash "$TMP_DOWNLOAD_DIR/$distributionUrlName" -Algorithm SHA256).Hash.ToLower() -ne $distributionSha256Sum) {
++    Write-Error "Error: Failed to validate Maven distribution SHA-256, your Maven distribution might be compromised. If you updated your Maven version, you need to update the specified distributionSha256Sum property."
++  }
++}
++
++# unzip and move
++Expand-Archive "$TMP_DOWNLOAD_DIR/$distributionUrlName" -DestinationPath "$TMP_DOWNLOAD_DIR" | Out-Null
++
++# Find the actual extracted directory name (handles snapshots where filename != directory name)
++$actualDistributionDir = ""
++
++# First try the expected directory name (for regular distributions)
++$expectedPath = Join-Path "$TMP_DOWNLOAD_DIR" "$distributionUrlNameMain"
++$expectedMvnPath = Join-Path "$expectedPath" "bin/$MVN_CMD"
++if ((Test-Path -Path $expectedPath -PathType Container) -and (Test-Path -Path $expectedMvnPath -PathType Leaf)) {
++  $actualDistributionDir = $distributionUrlNameMain
++}
++
++# If not found, search for any directory with the Maven executable (for snapshots)
++if (!$actualDistributionDir) {
++  Get-ChildItem -Path "$TMP_DOWNLOAD_DIR" -Directory | ForEach-Object {
++    $testPath = Join-Path $_.FullName "bin/$MVN_CMD"
++    if (Test-Path -Path $testPath -PathType Leaf) {
++      $actualDistributionDir = $_.Name
++    }
++  }
++}
++
++if (!$actualDistributionDir) {
++  Write-Error "Could not find Maven distribution directory in extracted archive"
++}
++
++Write-Verbose "Found extracted Maven distribution directory: $actualDistributionDir"
++Rename-Item -Path "$TMP_DOWNLOAD_DIR/$actualDistributionDir" -NewName $MAVEN_HOME_NAME | Out-Null
++try {
++  Move-Item -Path "$TMP_DOWNLOAD_DIR/$MAVEN_HOME_NAME" -Destination $MAVEN_HOME_PARENT | Out-Null
++} catch {
++  if (! (Test-Path -Path "$MAVEN_HOME" -PathType Container)) {
++    Write-Error "fail to move MAVEN_HOME"
++  }
++} finally {
++  try { Remove-Item $TMP_DOWNLOAD_DIR -Recurse -Force | Out-Null }
++  catch { Write-Warning "Cannot remove $TMP_DOWNLOAD_DIR" }
++}
++
++Write-Output "MVN_CMD=$MAVEN_HOME/bin/$MVN_CMD"
+diff --git a/Backend/budget-service/pom.xml b/Backend/budget-service/pom.xml
+new file mode 100644
+index 0000000..ab54be9
+--- /dev/null
++++ b/Backend/budget-service/pom.xml
+@@ -0,0 +1,192 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
++         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
++    <modelVersion>4.0.0</modelVersion>
++
++    <parent>
++        <groupId>org.springframework.boot</groupId>
++        <artifactId>spring-boot-starter-parent</artifactId>
++        <version>3.5.16</version>
++        <relativePath/>
++    </parent>
++
++    <groupId>com.splitpay</groupId>
++    <artifactId>budget-service</artifactId>
++    <version>0.0.1-SNAPSHOT</version>
++    <name>budget-service</name>
++    <description>SplitPay - microservice de budgets de groupe</description>
++
++    <properties>
++        <java.version>17</java.version>
++        <spring-cloud.version>2025.0.3</spring-cloud.version>
++        <springdoc.version>2.8.16</springdoc.version>
++        <resilience4j.version>2.2.0</resilience4j.version>
++    </properties>
++
++    <dependencies>
++        <!-- ===== Web / REST ===== -->
++        <dependency>
++            <groupId>org.springframework.boot</groupId>
++            <artifactId>spring-boot-starter-web</artifactId>
++        </dependency>
++
++        <!-- ===== Persistance ===== -->
++        <dependency>
++            <groupId>org.springframework.boot</groupId>
++            <artifactId>spring-boot-starter-data-jpa</artifactId>
++        </dependency>
++        <dependency>
++            <groupId>org.postgresql</groupId>
++            <artifactId>postgresql</artifactId>
++            <scope>runtime</scope>
++        </dependency>
++
++        <!-- ===== Validation ===== -->
++        <dependency>
++            <groupId>org.springframework.boot</groupId>
++            <artifactId>spring-boot-starter-validation</artifactId>
++        </dependency>
++
++        <!-- ===== Securite (Keycloak / JWT) ===== -->
++        <dependency>
++            <groupId>org.springframework.boot</groupId>
++            <artifactId>spring-boot-starter-security</artifactId>
++        </dependency>
++        <dependency>
++            <groupId>org.springframework.boot</groupId>
++            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
++        </dependency>
++
++        <!-- ===== Messagerie (RabbitMQ) ===== -->
++        <dependency>
++            <groupId>org.springframework.boot</groupId>
++            <artifactId>spring-boot-starter-amqp</artifactId>
++        </dependency>
++
++        <!-- ===== Spring Cloud : Eureka + OpenFeign ===== -->
++        <dependency>
++            <groupId>org.springframework.cloud</groupId>
++            <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
++        </dependency>
++        <dependency>
++            <groupId>org.springframework.cloud</groupId>
++            <artifactId>spring-cloud-starter-openfeign</artifactId>
++        </dependency>
++        <!-- Resolves lb:// targets (Feign + Eureka). Eureka client does not
++             bring it transitively. -->
++        <dependency>
++            <groupId>org.springframework.cloud</groupId>
++            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
++        </dependency>
++
++        <!-- ===== Resilience4j ===== -->
++        <dependency>
++            <groupId>io.github.resilience4j</groupId>
++            <artifactId>resilience4j-spring-boot3</artifactId>
++            <version>${resilience4j.version}</version>
++        </dependency>
++        <dependency>
++            <groupId>org.springframework.boot</groupId>
++            <artifactId>spring-boot-starter-aop</artifactId>
++        </dependency>
++        <!-- Spring Cloud Circuit Breaker API (Resilience4j backed). Makes the
++             OpenFeign fallbackFactory on UserClient effective. -->
++        <dependency>
++            <groupId>org.springframework.cloud</groupId>
++            <artifactId>spring-cloud-starter-circuitbreaker-resilience4j</artifactId>
++        </dependency>
++
++        <!-- ===== Actuator ===== -->
++        <dependency>
++            <groupId>org.springframework.boot</groupId>
++            <artifactId>spring-boot-starter-actuator</artifactId>
++        </dependency>
++
++        <!-- ===== Documentation OpenAPI / Swagger ===== -->
++        <dependency>
++            <groupId>org.springdoc</groupId>
++            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
++            <version>${springdoc.version}</version>
++        </dependency>
++        <!-- ===== Lombok ===== -->
++        <dependency>
++            <groupId>org.projectlombok</groupId>
++            <artifactId>lombok</artifactId>
++            <optional>true</optional>
++        </dependency>
++
++        <!-- ===== Dev ===== -->
++        <dependency>
++            <groupId>org.springframework.boot</groupId>
++            <artifactId>spring-boot-devtools</artifactId>
++            <scope>runtime</scope>
++            <optional>true</optional>
++        </dependency>
++
++        <!-- ===== Tests ===== -->
++        <dependency>
++            <groupId>org.springframework.boot</groupId>
++            <artifactId>spring-boot-starter-test</artifactId>
++            <scope>test</scope>
++        </dependency>
++        <dependency>
++            <groupId>org.springframework.security</groupId>
++            <artifactId>spring-security-test</artifactId>
++            <scope>test</scope>
++        </dependency>
++    </dependencies>
++
++    <dependencyManagement>
++        <dependencies>
++            <dependency>
++                <groupId>org.springframework.cloud</groupId>
++                <artifactId>spring-cloud-dependencies</artifactId>
++                <version>${spring-cloud.version}</version>
++                <type>pom</type>
++                <scope>import</scope>
++            </dependency>
++        </dependencies>
++    </dependencyManagement>
++
++    <build>
++        <plugins>
++            <plugin>
++                <groupId>org.springframework.boot</groupId>
++                <artifactId>spring-boot-maven-plugin</artifactId>
++                <configuration>
++                    <excludes>
++                        <exclude>
++                            <groupId>org.projectlombok</groupId>
++                            <artifactId>lombok</artifactId>
++                        </exclude>
++                    </excludes>
++                </configuration>
++            </plugin>
++            <plugin>
++                <groupId>org.apache.maven.plugins</groupId>
++                <artifactId>maven-failsafe-plugin</artifactId>
++                <executions>
++                    <execution>
++                        <goals>
++                            <goal>integration-test</goal>
++                            <goal>verify</goal>
++                        </goals>
++                    </execution>
++                </executions>
++            </plugin>
++            <plugin>
++                <groupId>org.apache.maven.plugins</groupId>
++                <artifactId>maven-compiler-plugin</artifactId>
++                <configuration>
++                    <annotationProcessorPaths>
++                        <path>
++                            <groupId>org.projectlombok</groupId>
++                            <artifactId>lombok</artifactId>
++                        </path>
++                    </annotationProcessorPaths>
++                </configuration>
++            </plugin>
++        </plugins>
++    </build>
++
++</project>
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/BudgetServiceApplication.java b/Backend/budget-service/src/main/java/com/splitpay/budget/BudgetServiceApplication.java
+new file mode 100644
+index 0000000..777f475
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/BudgetServiceApplication.java
+@@ -0,0 +1,20 @@
++package com.splitpay.budget;
++
++import com.splitpay.budget.config.BudgetProperties;
++import org.springframework.boot.SpringApplication;
++import org.springframework.boot.autoconfigure.SpringBootApplication;
++import org.springframework.boot.context.properties.EnableConfigurationProperties;
++import org.springframework.cloud.openfeign.EnableFeignClients;
++
++/**
++ * Point d'entree du microservice de budgets de groupe (SplitPay - Budget Service).
++ */
++@SpringBootApplication
++@EnableConfigurationProperties(BudgetProperties.class)
++@EnableFeignClients
++public class BudgetServiceApplication {
++
++    public static void main(String[] args) {
++        SpringApplication.run(BudgetServiceApplication.class, args);
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/client/FeignDevHeaderInterceptor.java b/Backend/budget-service/src/main/java/com/splitpay/budget/client/FeignDevHeaderInterceptor.java
+new file mode 100644
+index 0000000..0bce53c
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/client/FeignDevHeaderInterceptor.java
+@@ -0,0 +1,28 @@
++package com.splitpay.budget.client;
++
++import com.splitpay.budget.security.DevUserFilter;
++import feign.RequestInterceptor;
++import feign.RequestTemplate;
++import org.springframework.context.annotation.Profile;
++import org.springframework.security.core.Authentication;
++import org.springframework.security.core.context.SecurityContextHolder;
++import org.springframework.stereotype.Component;
++
++/**
++ * Variante dev du relais d'identite : en l'absence de JWT, l'entete
++ * {@code X-Dev-User} d'origine est propagee au user-service afin qu'il applique
++ * les memes regles qu'une requete directe.
++ */
++@Component
++@Profile("dev & !keycloak")
++public class FeignDevHeaderInterceptor implements RequestInterceptor {
++
++    @Override
++    public void apply(RequestTemplate template) {
++        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
++        if (authentication != null && authentication.getDetails() instanceof String identity
++                && !identity.isBlank()) {
++            template.header(DevUserFilter.HEADER, identity);
++        }
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/client/FeignJwtRelayInterceptor.java b/Backend/budget-service/src/main/java/com/splitpay/budget/client/FeignJwtRelayInterceptor.java
+new file mode 100644
+index 0000000..02d7a4a
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/client/FeignJwtRelayInterceptor.java
+@@ -0,0 +1,31 @@
++package com.splitpay.budget.client;
++
++import feign.RequestInterceptor;
++import feign.RequestTemplate;
++import org.springframework.context.annotation.Profile;
++import org.springframework.http.HttpHeaders;
++import org.springframework.security.core.Authentication;
++import org.springframework.security.core.context.SecurityContextHolder;
++import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
++import org.springframework.stereotype.Component;
++
++/**
++ * Relaie le jeton bearer de l'appelant vers les services en aval afin qu'ils
++ * appliquent leurs propres regles d'autorisation.
++ * <p>
++ * Actif uniquement dans le profil par defaut : en dev il n'y a pas de JWT a
++ * relayer (voir {@link FeignDevHeaderInterceptor}). Le jeton n'est jamais logue.
++ */
++@Component
++@Profile("!dev | keycloak")
++public class FeignJwtRelayInterceptor implements RequestInterceptor {
++
++    @Override
++    public void apply(RequestTemplate template) {
++        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
++        if (authentication instanceof JwtAuthenticationToken jwtAuthentication) {
++            template.header(HttpHeaders.AUTHORIZATION,
++                    "Bearer " + jwtAuthentication.getToken().getTokenValue());
++        }
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/client/UserClient.java b/Backend/budget-service/src/main/java/com/splitpay/budget/client/UserClient.java
+new file mode 100644
+index 0000000..a6e35b0
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/client/UserClient.java
+@@ -0,0 +1,36 @@
++package com.splitpay.budget.client;
++
++import com.splitpay.budget.client.dto.CurrentUserIdentityResponse;
++import com.splitpay.budget.client.dto.GroupMemberResponse;
++import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
++import io.github.resilience4j.retry.annotation.Retry;
++import java.util.List;
++import java.util.UUID;
++import org.springframework.cloud.openfeign.FeignClient;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++
++/**
++ * Client OpenFeign vers le user-service (Account/Group Service). Le nom est resolu
++ * via Eureka ({@code user-service}) et l'identite de l'appelant est relayee par
++ * {@link FeignJwtRelayInterceptor} (profil par defaut) ou
++ * {@link FeignDevHeaderInterceptor} (profil dev).
++ */
++@FeignClient(name = "user-service", path = "/api", fallbackFactory = UserClientFallbackFactory.class)
++public interface UserClient {
++
++    /** Resout le sujet Keycloak vers l'UUID du profil SplitPay. */
++    @GetMapping("/users/me")
++    @CircuitBreaker(name = "userService")
++    @Retry(name = "userService")
++    CurrentUserIdentityResponse getCurrentUser();
++
++    /**
++     * Membres actifs d'un groupe. Le user-service repond 403 si l'appelant n'en est
++     * pas membre et 404 si le groupe n'existe pas.
++     */
++    @GetMapping("/groups/{groupId}/members")
++    @CircuitBreaker(name = "userService")
++    @Retry(name = "userService")
++    List<GroupMemberResponse> getGroupMembers(@PathVariable("groupId") UUID groupId);
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/client/UserClientFallbackFactory.java b/Backend/budget-service/src/main/java/com/splitpay/budget/client/UserClientFallbackFactory.java
+new file mode 100644
+index 0000000..62857dc
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/client/UserClientFallbackFactory.java
+@@ -0,0 +1,45 @@
++package com.splitpay.budget.client;
++
++import com.splitpay.budget.client.dto.CurrentUserIdentityResponse;
++import com.splitpay.budget.client.dto.GroupMemberResponse;
++import feign.FeignException;
++import java.util.List;
++import java.util.UUID;
++import lombok.extern.slf4j.Slf4j;
++import org.springframework.cloud.openfeign.FallbackFactory;
++import org.springframework.stereotype.Component;
++
++/**
++ * Fallback du {@link UserClient}.
++ * <ul>
++ *   <li>403 / 404 du user-service : reponses metier (pas membre, groupe inconnu),
++ *       l'exception d'origine est relancee pour que {@code GroupGateway} les traduise ;</li>
++ *   <li>toute autre erreur (reseau, 5xx, timeout, circuit ouvert) : valeur {@code null},
++ *       traduite en 503 UPSTREAM_UNAVAILABLE : on ne confond pas "pas membre" et "panne".</li>
++ * </ul>
++ */
++@Component
++@Slf4j
++public class UserClientFallbackFactory implements FallbackFactory<UserClient> {
++
++    @Override
++    public UserClient create(Throwable cause) {
++        return new UserClient() {
++            @Override
++            public CurrentUserIdentityResponse getCurrentUser() {
++                log.warn("Impossible de resoudre le profil SplitPay courant : {}", cause.getMessage());
++                return new CurrentUserIdentityResponse(null);
++            }
++
++            @Override
++            public List<GroupMemberResponse> getGroupMembers(UUID groupId) {
++                if (cause instanceof FeignException.Forbidden || cause instanceof FeignException.NotFound) {
++                    throw (FeignException) cause;
++                }
++                log.warn("user-service indisponible lors de la lecture des membres du groupe {} : {}",
++                        groupId, cause.getMessage());
++                return null;
++            }
++        };
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/client/dto/CurrentUserIdentityResponse.java b/Backend/budget-service/src/main/java/com/splitpay/budget/client/dto/CurrentUserIdentityResponse.java
+new file mode 100644
+index 0000000..aecdf3e
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/client/dto/CurrentUserIdentityResponse.java
+@@ -0,0 +1,8 @@
++package com.splitpay.budget.client.dto;
++
++import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
++import java.util.UUID;
++
++@JsonIgnoreProperties(ignoreUnknown = true)
++public record CurrentUserIdentityResponse(UUID id) {
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/client/dto/GroupMemberResponse.java b/Backend/budget-service/src/main/java/com/splitpay/budget/client/dto/GroupMemberResponse.java
+new file mode 100644
+index 0000000..bdd17c9
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/client/dto/GroupMemberResponse.java
+@@ -0,0 +1,9 @@
++package com.splitpay.budget.client.dto;
++
++import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
++import java.util.UUID;
++
++/** Sous-ensemble de la reponse du user-service pour GET /api/groups/{id}/members. */
++@JsonIgnoreProperties(ignoreUnknown = true)
++public record GroupMemberResponse(UUID userId, String role, String status) {
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/config/BudgetProperties.java b/Backend/budget-service/src/main/java/com/splitpay/budget/config/BudgetProperties.java
+new file mode 100644
+index 0000000..de7058c
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/config/BudgetProperties.java
+@@ -0,0 +1,55 @@
++package com.splitpay.budget.config;
++
++import java.util.List;
++import lombok.Getter;
++import lombok.Setter;
++import org.springframework.boot.context.properties.ConfigurationProperties;
++
++/** Proprietes de configuration specifiques au budget-service. */
++@Getter
++@Setter
++@ConfigurationProperties(prefix = "budget")
++public class BudgetProperties {
++
++    private Rabbit rabbitmq = new Rabbit();
++    private Events events = new Events();
++    private Membership membership = new Membership();
++    private Defaults defaults = new Defaults();
++
++    @Getter
++    @Setter
++    public static class Rabbit {
++        private String exchange = "splitpay.events";
++        private String queue = "budget.queue";
++        /** Cles de routing consommees : expense.created / expense.cancelled (expense-service). */
++        private List<String> routingKeys = List.of("expense.created", "expense.cancelled");
++        private String deadLetterExchange = "splitpay.events.dlx";
++        private String deadLetterQueue = "budget.queue.dlq";
++        private String deadLetterRoutingKey = "budget.dead";
++    }
++
++    @Getter
++    @Setter
++    public static class Events {
++        /** Valeur ecrite dans le champ "producer" de chaque enveloppe publiee. */
++        private String producer = "budget-service";
++    }
++
++    @Getter
++    @Setter
++    public static class Membership {
++        /**
++         * Quand vrai, l'appartenance au groupe est verifiee aupres du user-service
++         * (GET /api/groups/{id}/members). Desactive uniquement pour tester en
++         * isolation (profil dev sans user-service).
++         */
++        private boolean enforcementEnabled = true;
++    }
++
++    @Getter
++    @Setter
++    public static class Defaults {
++        /** Seuil d'alerte (en % du plafond d'une categorie) quand la requete n'en fournit pas. */
++        private int alertThresholdPercent = 80;
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/config/OpenApiConfig.java b/Backend/budget-service/src/main/java/com/splitpay/budget/config/OpenApiConfig.java
+new file mode 100644
+index 0000000..f1619ce
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/config/OpenApiConfig.java
+@@ -0,0 +1,30 @@
++package com.splitpay.budget.config;
++
++import io.swagger.v3.oas.models.Components;
++import io.swagger.v3.oas.models.OpenAPI;
++import io.swagger.v3.oas.models.info.Contact;
++import io.swagger.v3.oas.models.info.Info;
++import io.swagger.v3.oas.models.security.SecurityScheme;
++import org.springframework.context.annotation.Bean;
++import org.springframework.context.annotation.Configuration;
++
++/** Documentation OpenAPI (Swagger UI : /swagger-ui.html). */
++@Configuration
++public class OpenApiConfig {
++
++    @Bean
++    public OpenAPI budgetOpenAPI() {
++        return new OpenAPI()
++                .info(new Info()
++                        .title("SplitPay - budget-service")
++                        .version("v1")
++                        .description("Microservice de budgets de groupe : budget global, categories et plafonds. "
++                                + "Authentification Keycloak (JWT, role STUDENT).")
++                        .contact(new Contact().name("SplitPay")))
++                .components(new Components().addSecuritySchemes("bearerAuth",
++                        new SecurityScheme()
++                                .type(SecurityScheme.Type.HTTP)
++                                .scheme("bearer")
++                                .bearerFormat("JWT")));
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/config/RabbitMQConfig.java b/Backend/budget-service/src/main/java/com/splitpay/budget/config/RabbitMQConfig.java
+new file mode 100644
+index 0000000..e021c8b
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/config/RabbitMQConfig.java
+@@ -0,0 +1,78 @@
++package com.splitpay.budget.config;
++
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import lombok.RequiredArgsConstructor;
++import org.springframework.amqp.core.Binding;
++import org.springframework.amqp.core.BindingBuilder;
++import org.springframework.amqp.core.Declarable;
++import org.springframework.amqp.core.Declarables;
++import org.springframework.amqp.core.Queue;
++import org.springframework.amqp.core.QueueBuilder;
++import org.springframework.amqp.core.TopicExchange;
++import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
++import org.springframework.amqp.support.converter.MessageConverter;
++import org.springframework.context.annotation.Bean;
++import org.springframework.context.annotation.Configuration;
++
++/**
++ * Configuration RabbitMQ : exchange topic {@code splitpay.events}, queue durable
++ * {@code budget.queue} avec dead-letter, une liaison par cle de routing consommee.
++ * <p>
++ * L'exchange principal et la dead-letter exchange sont partages avec les autres
++ * services : ils doivent etre declares avec le meme type (topic), sinon le broker
++ * refuse le second declarant (PRECONDITION_FAILED).
++ */
++@Configuration
++@RequiredArgsConstructor
++public class RabbitMQConfig {
++
++    private final BudgetProperties properties;
++
++    @Bean
++    public TopicExchange budgetEventsExchange() {
++        return new TopicExchange(properties.getRabbitmq().getExchange(), true, false);
++    }
++
++    @Bean
++    public TopicExchange budgetDeadLetterExchange() {
++        return new TopicExchange(properties.getRabbitmq().getDeadLetterExchange(), true, false);
++    }
++
++    @Bean
++    public Queue budgetQueue() {
++        Map<String, Object> args = new HashMap<>();
++        args.put("x-dead-letter-exchange", properties.getRabbitmq().getDeadLetterExchange());
++        args.put("x-dead-letter-routing-key", properties.getRabbitmq().getDeadLetterRoutingKey());
++        return QueueBuilder.durable(properties.getRabbitmq().getQueue()).withArguments(args).build();
++    }
++
++    @Bean
++    public Queue budgetDeadLetterQueue() {
++        return QueueBuilder.durable(properties.getRabbitmq().getDeadLetterQueue()).build();
++    }
++
++    /** Une liaison par cle de routing consommee, plus la liaison de la dead-letter queue. */
++    @Bean
++    public Declarables budgetBindings(Queue budgetQueue,
++                                      TopicExchange budgetEventsExchange,
++                                      Queue budgetDeadLetterQueue,
++                                      TopicExchange budgetDeadLetterExchange) {
++        List<Declarable> bindings = new ArrayList<>();
++        for (String key : properties.getRabbitmq().getRoutingKeys()) {
++            Binding binding = BindingBuilder.bind(budgetQueue).to(budgetEventsExchange).with(key);
++            bindings.add(binding);
++        }
++        bindings.add(BindingBuilder.bind(budgetDeadLetterQueue)
++                .to(budgetDeadLetterExchange)
++                .with(properties.getRabbitmq().getDeadLetterRoutingKey()));
++        return new Declarables(bindings);
++    }
++
++    @Bean
++    public MessageConverter jsonMessageConverter() {
++        return new Jackson2JsonMessageConverter();
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/config/SecurityConfig.java b/Backend/budget-service/src/main/java/com/splitpay/budget/config/SecurityConfig.java
+new file mode 100644
+index 0000000..300580a
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/config/SecurityConfig.java
+@@ -0,0 +1,111 @@
++package com.splitpay.budget.config;
++
++import com.splitpay.budget.security.DevUserFilter;
++import java.util.Collection;
++import java.util.List;
++import java.util.Map;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++import org.springframework.boot.ApplicationRunner;
++import org.springframework.context.annotation.Bean;
++import org.springframework.context.annotation.Configuration;
++import org.springframework.context.annotation.Profile;
++import org.springframework.core.convert.converter.Converter;
++import org.springframework.http.HttpMethod;
++import org.springframework.security.authentication.AbstractAuthenticationToken;
++import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
++import org.springframework.security.config.annotation.web.builders.HttpSecurity;
++import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
++import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
++import org.springframework.security.config.http.SessionCreationPolicy;
++import org.springframework.security.core.GrantedAuthority;
++import org.springframework.security.core.authority.SimpleGrantedAuthority;
++import org.springframework.security.oauth2.jwt.Jwt;
++import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
++import org.springframework.security.web.SecurityFilterChain;
++import org.springframework.security.web.context.SecurityContextHolderFilter;
++
++/**
++ * Securite : deux profils mutuellement exclusifs.
++ * <ul>
++ *   <li>profil par defaut : resource server OAuth2 JWT (Keycloak), roles lus dans
++ *       {@code realm_access.roles} et prefixes de {@code ROLE_};</li>
++ *   <li>profil {@code dev} : le meme contrat, mais l'identite vient de l'entete
++ *       {@code X-Dev-User} afin de tourner sans Keycloak.</li>
++ * </ul>
++ */
++@Configuration
++@EnableWebSecurity
++@EnableMethodSecurity
++public class SecurityConfig {
++
++    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
++
++    private static final String[] PUBLIC_ENDPOINTS = {
++            "/actuator/health/**",
++            "/actuator/info",
++            "/v3/api-docs/**",
++            "/swagger-ui/**",
++            "/swagger-ui.html"
++    };
++
++    // ---------------------------------------------------------------- default profile
++
++    @Bean
++    @Profile("!dev | keycloak")
++    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
++        http
++                .csrf(AbstractHttpConfigurer::disable)
++                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
++                .authorizeHttpRequests(auth -> auth
++                        .requestMatchers(HttpMethod.GET, PUBLIC_ENDPOINTS).permitAll()
++                        .anyRequest().hasAnyRole("STUDENT", "ADMIN"))
++                .oauth2ResourceServer(oauth2 -> oauth2
++                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));
++        return http.build();
++    }
++
++    private Converter<Jwt, AbstractAuthenticationToken> jwtAuthenticationConverter() {
++        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
++        converter.setJwtGrantedAuthoritiesConverter(this::extractRealmRoles);
++        return converter;
++    }
++
++    private Collection<GrantedAuthority> extractRealmRoles(Jwt jwt) {
++        Map<String, Object> realmAccess = jwt.getClaim("realm_access");
++        if (realmAccess == null || !(realmAccess.get("roles") instanceof Collection<?> roles)) {
++            return List.of();
++        }
++        return roles.stream()
++                .map(String::valueOf)
++                .map(role -> (GrantedAuthority) new SimpleGrantedAuthority("ROLE_" + role))
++                .toList();
++    }
++
++    // ---------------------------------------------------------------- dev profile
++
++    @Bean
++    @Profile("dev & !keycloak")
++    public SecurityFilterChain devSecurityFilterChain(HttpSecurity http) throws Exception {
++        http
++                .csrf(AbstractHttpConfigurer::disable)
++                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
++                .authorizeHttpRequests(auth -> auth
++                        .requestMatchers(HttpMethod.GET, PUBLIC_ENDPOINTS).permitAll()
++                        .anyRequest().authenticated())
++                // after SecurityContextHolderFilter so our context is not wiped afterwards
++                .addFilterAfter(new DevUserFilter(), SecurityContextHolderFilter.class);
++        return http.build();
++    }
++
++    @Bean
++    @Profile("dev & !keycloak")
++    public ApplicationRunner devSecurityWarning() {
++        return args -> {
++            log.warn("=========================================================================");
++            log.warn("DEV SECURITY ENABLED - never use in production");
++            log.warn("The X-Dev-User header replaces the Keycloak JWT");
++            log.warn("=========================================================================");
++        };
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/controller/BudgetController.java b/Backend/budget-service/src/main/java/com/splitpay/budget/controller/BudgetController.java
+new file mode 100644
+index 0000000..0489ead
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/controller/BudgetController.java
+@@ -0,0 +1,137 @@
++package com.splitpay.budget.controller;
++
++import com.splitpay.budget.dto.AvailabilityResponse;
++import com.splitpay.budget.dto.BudgetResponse;
++import com.splitpay.budget.dto.CategoryRequest;
++import com.splitpay.budget.dto.CategoryResponse;
++import com.splitpay.budget.dto.CreateBudgetRequest;
++import com.splitpay.budget.dto.UpdateBudgetRequest;
++import com.splitpay.budget.dto.UpdateStatusRequest;
++import com.splitpay.budget.entity.BudgetStatus;
++import com.splitpay.budget.security.CurrentUserProvider;
++import com.splitpay.budget.service.BudgetService;
++import io.swagger.v3.oas.annotations.Operation;
++import io.swagger.v3.oas.annotations.security.SecurityRequirement;
++import io.swagger.v3.oas.annotations.tags.Tag;
++import jakarta.validation.Valid;
++import java.math.BigDecimal;
++import java.net.URI;
++import java.time.LocalDate;
++import java.util.List;
++import java.util.UUID;
++import lombok.RequiredArgsConstructor;
++import org.springframework.format.annotation.DateTimeFormat;
++import org.springframework.http.MediaType;
++import org.springframework.http.ResponseEntity;
++import org.springframework.web.bind.annotation.DeleteMapping;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PatchMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++/**
++ * API des budgets de groupe. L'identifiant de l'utilisateur vient toujours du JWT,
++ * jamais du corps de la requete ; chaque appel exige l'appartenance au groupe.
++ */
++@RestController
++@RequestMapping(value = "/api/budgets", produces = MediaType.APPLICATION_JSON_VALUE)
++@Tag(name = "Budgets", description = "Budgets de groupe, categories et plafonds")
++@SecurityRequirement(name = "bearerAuth")
++@RequiredArgsConstructor
++public class BudgetController {
++
++    private final BudgetService budgetService;
++    private final CurrentUserProvider currentUser;
++
++    /* ===================== Budgets ===================== */
++
++    @PostMapping
++    @Operation(summary = "Creer un budget pour un groupe (avec categories initiales optionnelles)")
++    public ResponseEntity<BudgetResponse> create(@Valid @RequestBody CreateBudgetRequest request) {
++        BudgetResponse created = budgetService.create(request, currentUser.requireUserId());
++        return ResponseEntity.created(URI.create("/api/budgets/" + created.id())).body(created);
++    }
++
++    @GetMapping
++    @Operation(summary = "Lister les budgets d'un groupe", description = "Filtre optionnel par statut.")
++    public List<BudgetResponse> list(@RequestParam UUID groupId,
++                                     @RequestParam(required = false) BudgetStatus status) {
++        return budgetService.list(groupId, status, currentUser.requireUserId());
++    }
++
++    @GetMapping("/{budgetId}")
++    @Operation(summary = "Consulter un budget avec ses categories, cumuls depenses et ecarts")
++    public BudgetResponse get(@PathVariable UUID budgetId) {
++        return budgetService.get(budgetId, currentUser.requireUserId());
++    }
++
++    @PutMapping("/{budgetId}")
++    @Operation(summary = "Modifier un budget ACTIVE (nom, total, periode, seuil d'alerte)")
++    public BudgetResponse update(@PathVariable UUID budgetId, @Valid @RequestBody UpdateBudgetRequest request) {
++        return budgetService.update(budgetId, request, currentUser.requireUserId());
++    }
++
++    @PatchMapping("/{budgetId}/status")
++    @Operation(summary = "Changer le statut d'un budget (ACTIVE, CLOSED, CANCELLED)")
++    public BudgetResponse updateStatus(@PathVariable UUID budgetId, @Valid @RequestBody UpdateStatusRequest request) {
++        return budgetService.updateStatus(budgetId, request.status(), currentUser.requireUserId());
++    }
++
++    @DeleteMapping("/{budgetId}")
++    @Operation(summary = "Supprimer un budget et ses categories")
++    public ResponseEntity<Void> delete(@PathVariable UUID budgetId) {
++        budgetService.delete(budgetId, currentUser.requireUserId());
++        return ResponseEntity.noContent().build();
++    }
++
++    /* ===================== Categories ===================== */
++
++    @GetMapping("/{budgetId}/categories")
++    @Operation(summary = "Depenses par categorie comparees aux plafonds",
++            description = "Triees par taux de consommation decroissant.")
++    public List<CategoryResponse> categories(@PathVariable UUID budgetId) {
++        return budgetService.listCategories(budgetId, currentUser.requireUserId());
++    }
++
++    @PostMapping("/{budgetId}/categories")
++    @Operation(summary = "Ajouter une categorie budgetaire")
++    public ResponseEntity<CategoryResponse> addCategory(@PathVariable UUID budgetId,
++                                                        @Valid @RequestBody CategoryRequest request) {
++        CategoryResponse created = budgetService.addCategory(budgetId, request, currentUser.requireUserId());
++        return ResponseEntity.created(URI.create("/api/budgets/" + budgetId + "/categories/" + created.id()))
++                .body(created);
++    }
++
++    @PutMapping("/{budgetId}/categories/{categoryId}")
++    @Operation(summary = "Modifier une categorie (nom, plafond, description)")
++    public CategoryResponse updateCategory(@PathVariable UUID budgetId, @PathVariable UUID categoryId,
++                                           @Valid @RequestBody CategoryRequest request) {
++        return budgetService.updateCategory(budgetId, categoryId, request, currentUser.requireUserId());
++    }
++
++    @DeleteMapping("/{budgetId}/categories/{categoryId}")
++    @Operation(summary = "Supprimer une categorie")
++    public ResponseEntity<Void> deleteCategory(@PathVariable UUID budgetId, @PathVariable UUID categoryId) {
++        budgetService.deleteCategory(budgetId, categoryId, currentUser.requireUserId());
++        return ResponseEntity.noContent().build();
++    }
++
++    /* ===================== Appel synchrone entrant (expense-service) ===================== */
++
++    @GetMapping("/availability")
++    @Operation(summary = "Montant disponible d'une categorie (appele par expense-service avant de valider une depense)",
++            description = "budgetDefined=false si le groupe n'a pas de budget actif ou si la categorie n'existe pas : "
++                    + "ce n'est pas une erreur.")
++    public AvailabilityResponse availability(
++            @RequestParam UUID groupId,
++            @RequestParam String category,
++            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
++            @RequestParam(required = false) BigDecimal amount) {
++        return budgetService.availability(groupId, category, date, amount, currentUser.requireUserId());
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/dto/AvailabilityResponse.java b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/AvailabilityResponse.java
+new file mode 100644
+index 0000000..9e9ac29
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/AvailabilityResponse.java
+@@ -0,0 +1,27 @@
++package com.splitpay.budget.dto;
++
++import java.math.BigDecimal;
++import java.util.UUID;
++
++/**
++ * Reponse de l'appel synchrone expense-service -> budget-service : montant encore
++ * disponible dans une categorie avant de valider une nouvelle depense.
++ * <p>
++ * {@code budgetDefined = false} (aucun budget actif ou categorie inconnue) n'est pas
++ * une erreur : l'appelant decide s'il accepte la depense sans suivi budgetaire.
++ */
++public record AvailabilityResponse(
++        UUID groupId,
++        String category,
++        boolean budgetDefined,
++        UUID budgetId,
++        BigDecimal allocatedAmount,
++        BigDecimal spentAmount,
++        BigDecimal availableAmount,
++        /** Vrai si {@code amount} (parametre optionnel) tient dans le montant disponible. */
++        Boolean withinCeiling
++) {
++    public static AvailabilityResponse undefined(UUID groupId, String category) {
++        return new AvailabilityResponse(groupId, category, false, null, null, null, null, null);
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/dto/BudgetResponse.java b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/BudgetResponse.java
+new file mode 100644
+index 0000000..d4a926d
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/BudgetResponse.java
+@@ -0,0 +1,46 @@
++package com.splitpay.budget.dto;
++
++import com.splitpay.budget.entity.Budget;
++import com.splitpay.budget.entity.BudgetStatus;
++import java.math.BigDecimal;
++import java.time.Instant;
++import java.time.LocalDate;
++import java.util.List;
++import java.util.UUID;
++
++/** Budget avec ses categories et les totaux calcules (alloue, depense, non alloue). */
++public record BudgetResponse(
++        UUID id,
++        UUID groupId,
++        UUID createdBy,
++        String name,
++        BigDecimal totalAmount,
++        BigDecimal allocatedAmount,
++        BigDecimal unallocatedAmount,
++        BigDecimal spentAmount,
++        LocalDate startDate,
++        LocalDate endDate,
++        BudgetStatus status,
++        int alertThresholdPercent,
++        Instant createdAt,
++        List<CategoryResponse> categories
++) {
++    public static BudgetResponse from(Budget b) {
++        BigDecimal allocated = b.allocatedTotal();
++        return new BudgetResponse(
++                b.getId(),
++                b.getGroupId(),
++                b.getCreatedBy(),
++                b.getName(),
++                b.getTotalAmount(),
++                allocated,
++                b.getTotalAmount().subtract(allocated),
++                b.spentTotal(),
++                b.getStartDate(),
++                b.getEndDate(),
++                b.getStatus(),
++                b.getAlertThresholdPercent(),
++                b.getCreatedAt(),
++                b.getCategories().stream().map(CategoryResponse::from).toList());
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/dto/CategoryRequest.java b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/CategoryRequest.java
+new file mode 100644
+index 0000000..544e293
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/CategoryRequest.java
+@@ -0,0 +1,19 @@
++package com.splitpay.budget.dto;
++
++import jakarta.validation.constraints.DecimalMax;
++import jakarta.validation.constraints.DecimalMin;
++import jakarta.validation.constraints.Digits;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
++
++/** Creation ou modification d'une categorie budgetaire (nom, plafond, description). */
++public record CategoryRequest(
++        @NotBlank @Size(max = 100) String categoryName,
++        @NotNull @DecimalMin(value = "0.01", message = "le plafond doit etre superieur a 0")
++        @DecimalMax("999999999999999.99")
++        @Digits(integer = 15, fraction = 2) BigDecimal allocatedAmount,
++        @Size(max = 255) String description
++) {
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/dto/CategoryResponse.java b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/CategoryResponse.java
+new file mode 100644
+index 0000000..531a889
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/CategoryResponse.java
+@@ -0,0 +1,31 @@
++package com.splitpay.budget.dto;
++
++import com.splitpay.budget.entity.BudgetCategory;
++import java.math.BigDecimal;
++import java.util.UUID;
++
++/** Une categorie avec son plafond, le cumul depense et l'ecart restant. */
++public record CategoryResponse(
++        UUID id,
++        UUID budgetId,
++        String categoryName,
++        String description,
++        BigDecimal allocatedAmount,
++        BigDecimal spentAmount,
++        BigDecimal remainingAmount,
++        BigDecimal usagePercent,
++        boolean overBudget
++) {
++    public static CategoryResponse from(BudgetCategory c) {
++        return new CategoryResponse(
++                c.getId(),
++                c.getBudget().getId(),
++                c.getCategoryName(),
++                c.getDescription(),
++                c.getAllocatedAmount(),
++                c.getSpentAmount(),
++                c.remaining(),
++                c.usagePercent(),
++                c.isOverBudget());
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/dto/CreateBudgetRequest.java b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/CreateBudgetRequest.java
+new file mode 100644
+index 0000000..70ce08e
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/CreateBudgetRequest.java
+@@ -0,0 +1,29 @@
++package com.splitpay.budget.dto;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.DecimalMax;
++import jakarta.validation.constraints.DecimalMin;
++import jakarta.validation.constraints.Digits;
++import jakarta.validation.constraints.Max;
++import jakarta.validation.constraints.Min;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.util.List;
++import java.util.UUID;
++
++/** Creation d'un budget de groupe, avec ses categories initiales (optionnelles). */
++public record CreateBudgetRequest(
++        @NotNull UUID groupId,
++        @NotBlank @Size(max = 100) String name,
++        @NotNull @DecimalMin(value = "0.01", message = "le montant total doit etre superieur a 0")
++        @DecimalMax("999999999999999.99")
++        @Digits(integer = 15, fraction = 2) BigDecimal totalAmount,
++        @NotNull LocalDate startDate,
++        @NotNull LocalDate endDate,
++        @Min(1) @Max(100) Integer alertThresholdPercent,
++        @Valid @Size(max = 50) List<@Valid CategoryRequest> categories
++) {
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/dto/UpdateBudgetRequest.java b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/UpdateBudgetRequest.java
+new file mode 100644
+index 0000000..a74dc55
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/UpdateBudgetRequest.java
+@@ -0,0 +1,24 @@
++package com.splitpay.budget.dto;
++
++import jakarta.validation.constraints.DecimalMax;
++import jakarta.validation.constraints.DecimalMin;
++import jakarta.validation.constraints.Digits;
++import jakarta.validation.constraints.Max;
++import jakarta.validation.constraints.Min;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++
++/** Modification des informations generales d'un budget (le groupe ne change jamais). */
++public record UpdateBudgetRequest(
++        @NotBlank @Size(max = 100) String name,
++        @NotNull @DecimalMin(value = "0.01", message = "le montant total doit etre superieur a 0")
++        @DecimalMax("999999999999999.99")
++        @Digits(integer = 15, fraction = 2) BigDecimal totalAmount,
++        @NotNull LocalDate startDate,
++        @NotNull LocalDate endDate,
++        @Min(1) @Max(100) Integer alertThresholdPercent
++) {
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/dto/UpdateStatusRequest.java b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/UpdateStatusRequest.java
+new file mode 100644
+index 0000000..eb73423
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/UpdateStatusRequest.java
+@@ -0,0 +1,7 @@
++package com.splitpay.budget.dto;
++
++import com.splitpay.budget.entity.BudgetStatus;
++import jakarta.validation.constraints.NotNull;
++
++public record UpdateStatusRequest(@NotNull BudgetStatus status) {
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/dto/error/ErrorResponse.java b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/error/ErrorResponse.java
+new file mode 100644
+index 0000000..83347b2
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/error/ErrorResponse.java
+@@ -0,0 +1,35 @@
++package com.splitpay.budget.dto.error;
++
++import com.splitpay.budget.exception.ErrorCode;
++import io.swagger.v3.oas.annotations.media.Schema;
++import java.time.Instant;
++import java.util.List;
++import org.springframework.http.HttpStatus;
++
++/**
++ * Format d'erreur unique de l'API :
++ * { timestamp, status, error, code, message, path, errors[] }.
++ */
++@Schema(name = "ErrorResponse", description = "Format d'erreur unique de l'API")
++public record ErrorResponse(
++        Instant timestamp,
++        int status,
++        String error,
++        ErrorCode code,
++        String message,
++        String path,
++        List<FieldValidationError> errors
++) {
++
++    public static ErrorResponse of(HttpStatus status, ErrorCode code, String message, String path,
++                                   List<FieldValidationError> errors) {
++        return new ErrorResponse(
++                Instant.now(),
++                status.value(),
++                status.getReasonPhrase(),
++                code,
++                message,
++                path,
++                errors == null ? List.of() : errors);
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/dto/error/FieldValidationError.java b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/error/FieldValidationError.java
+new file mode 100644
+index 0000000..2f9560c
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/dto/error/FieldValidationError.java
+@@ -0,0 +1,7 @@
++package com.splitpay.budget.dto.error;
++
++import io.swagger.v3.oas.annotations.media.Schema;
++
++@Schema(name = "FieldValidationError", description = "Detail d'une erreur de validation")
++public record FieldValidationError(String field, String message) {
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/entity/Budget.java b/Backend/budget-service/src/main/java/com/splitpay/budget/entity/Budget.java
+new file mode 100644
+index 0000000..426f67a
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/entity/Budget.java
+@@ -0,0 +1,99 @@
++package com.splitpay.budget.entity;
++
++import jakarta.persistence.CascadeType;
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.EnumType;
++import jakarta.persistence.Enumerated;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.OneToMany;
++import jakarta.persistence.OrderBy;
++import jakarta.persistence.PrePersist;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++import java.time.Instant;
++import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.UUID;
++import lombok.Getter;
++import lombok.NoArgsConstructor;
++import lombok.Setter;
++
++/**
++ * Budget defini pour un groupe sur une periode. Le groupe et le createur sont
++ * des references externes (user-service) : aucune cle etrangere.
++ */
++@Entity
++@Table(name = "budgets")
++@Getter
++@Setter
++@NoArgsConstructor
++public class Budget {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.UUID)
++    @Column(name = "id", nullable = false, updatable = false)
++    private UUID id;
++
++    /** Reference externe vers le groupe (user-service). */
++    @Column(name = "group_id", nullable = false, updatable = false)
++    private UUID groupId;
++
++    /** Reference externe : utilisateur (claim JWT) ayant cree le budget. */
++    @Column(name = "created_by", nullable = false, updatable = false)
++    private UUID createdBy;
++
++    @Column(name = "name", nullable = false, length = 100)
++    private String name;
++
++    @Column(name = "total_amount", nullable = false, precision = 19, scale = 2)
++    private BigDecimal totalAmount;
++
++    @Column(name = "start_date", nullable = false)
++    private LocalDate startDate;
++
++    @Column(name = "end_date", nullable = false)
++    private LocalDate endDate;
++
++    @Enumerated(EnumType.STRING)
++    @Column(name = "status", nullable = false, length = 20)
++    private BudgetStatus status = BudgetStatus.ACTIVE;
++
++    /** Seuil d'alerte en % du plafond d'une categorie (1..100). */
++    @Column(name = "alert_threshold_percent", nullable = false)
++    private int alertThresholdPercent;
++
++    @Column(name = "created_at", nullable = false, updatable = false)
++    private Instant createdAt;
++
++    @OneToMany(mappedBy = "budget", cascade = CascadeType.ALL, orphanRemoval = true)
++    @OrderBy("categoryName ASC")
++    private List<BudgetCategory> categories = new ArrayList<>();
++
++    @PrePersist
++    void onCreate() {
++        if (createdAt == null) {
++            createdAt = Instant.now();
++        }
++    }
++
++    public void addCategory(BudgetCategory category) {
++        category.setBudget(this);
++        categories.add(category);
++    }
++
++    public BigDecimal allocatedTotal() {
++        return categories.stream()
++                .map(BudgetCategory::getAllocatedAmount)
++                .reduce(BigDecimal.ZERO, BigDecimal::add);
++    }
++
++    public BigDecimal spentTotal() {
++        return categories.stream()
++                .map(BudgetCategory::getSpentAmount)
++                .reduce(BigDecimal.ZERO, BigDecimal::add);
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/entity/BudgetCategory.java b/Backend/budget-service/src/main/java/com/splitpay/budget/entity/BudgetCategory.java
+new file mode 100644
+index 0000000..fd9cf3e
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/entity/BudgetCategory.java
+@@ -0,0 +1,73 @@
++package com.splitpay.budget.entity;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.FetchType;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.ManyToOne;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.util.UUID;
++import lombok.Getter;
++import lombok.NoArgsConstructor;
++import lombok.Setter;
++
++/**
++ * Categorie de depenses d'un budget et plafond qui lui est attribue.
++ * {@code spentAmount} est un cumul tenu a jour par les evenements
++ * {@code expense.created} / {@code expense.cancelled} : le detail des depenses
++ * reste la propriete de l'expense-service.
++ */
++@Entity
++@Table(name = "budget_categories")
++@Getter
++@Setter
++@NoArgsConstructor
++public class BudgetCategory {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.UUID)
++    @Column(name = "id", nullable = false, updatable = false)
++    private UUID id;
++
++    @ManyToOne(fetch = FetchType.LAZY, optional = false)
++    @JoinColumn(name = "budget_id", nullable = false, updatable = false)
++    private Budget budget;
++
++    @Column(name = "category_name", nullable = false, length = 100)
++    private String categoryName;
++
++    @Column(name = "allocated_amount", nullable = false, precision = 19, scale = 2)
++    private BigDecimal allocatedAmount;
++
++    @Column(name = "spent_amount", nullable = false, precision = 19, scale = 2)
++    private BigDecimal spentAmount = BigDecimal.ZERO;
++
++    @Column(name = "description")
++    private String description;
++
++    /** Vrai une fois l'evenement budget.threshold-reached emis (evite les doublons d'alerte). */
++    @Column(name = "threshold_notified", nullable = false)
++    private boolean thresholdNotified;
++
++    public BigDecimal remaining() {
++        return allocatedAmount.subtract(spentAmount);
++    }
++
++    /** Pourcentage du plafond consomme, arrondi a 2 decimales. */
++    public BigDecimal usagePercent() {
++        if (allocatedAmount.signum() == 0) {
++            return BigDecimal.ZERO.setScale(2);
++        }
++        return spentAmount.multiply(BigDecimal.valueOf(100))
++                .divide(allocatedAmount, 2, RoundingMode.HALF_UP);
++    }
++
++    public boolean isOverBudget() {
++        return spentAmount.compareTo(allocatedAmount) > 0;
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/entity/BudgetStatus.java b/Backend/budget-service/src/main/java/com/splitpay/budget/entity/BudgetStatus.java
+new file mode 100644
+index 0000000..8bbf2f1
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/entity/BudgetStatus.java
+@@ -0,0 +1,8 @@
++package com.splitpay.budget.entity;
++
++/** Cycle de vie d'un budget. Seul un budget ACTIVE recoit des depenses. */
++public enum BudgetStatus {
++    ACTIVE,
++    CLOSED,
++    CANCELLED
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/entity/ProcessedEvent.java b/Backend/budget-service/src/main/java/com/splitpay/budget/entity/ProcessedEvent.java
+new file mode 100644
+index 0000000..1941cda
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/entity/ProcessedEvent.java
+@@ -0,0 +1,37 @@
++package com.splitpay.budget.entity;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.Instant;
++import java.util.UUID;
++import lombok.Getter;
++import lombok.NoArgsConstructor;
++import lombok.Setter;
++
++/**
++ * Table d'idempotence cote consommateur : un evenement dont l'id est deja
++ * present a ete traite et doit etre ignore, ce qui rend les redeliveries RabbitMQ
++ * inoffensives.
++ */
++@Entity
++@Table(name = "processed_events")
++@Getter
++@Setter
++@NoArgsConstructor
++public class ProcessedEvent {
++
++    /** Le champ "eventId" de l'enveloppe consommee. */
++    @Id
++    @Column(name = "event_id", nullable = false, updatable = false)
++    private UUID eventId;
++
++    @Column(name = "processed_at", nullable = false)
++    private Instant processedAt;
++
++    public ProcessedEvent(UUID eventId, Instant processedAt) {
++        this.eventId = eventId;
++        this.processedAt = processedAt;
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/exception/ApiException.java b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/ApiException.java
+new file mode 100644
+index 0000000..03ba135
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/ApiException.java
+@@ -0,0 +1,24 @@
++package com.splitpay.budget.exception;
++
++import lombok.Getter;
++import org.springframework.http.HttpStatus;
++
++/**
++ * Exception de base de l'API : porte un code metier et un statut HTTP.
++ */
++@Getter
++public class ApiException extends RuntimeException {
++
++    private final ErrorCode code;
++    private final HttpStatus status;
++
++    public ApiException(ErrorCode code, String message) {
++        this(code, code.defaultStatus(), message);
++    }
++
++    public ApiException(ErrorCode code, HttpStatus status, String message) {
++        super(message);
++        this.code = code;
++        this.status = status;
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/exception/BadRequestException.java b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/BadRequestException.java
+new file mode 100644
+index 0000000..b76cb26
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/BadRequestException.java
+@@ -0,0 +1,21 @@
++package com.splitpay.budget.exception;
++
++import org.springframework.http.HttpStatus;
++
++/**
++ * Requete invalide (400).
++ */
++public class BadRequestException extends ApiException {
++
++    public BadRequestException(ErrorCode code, String message) {
++        super(code, HttpStatus.BAD_REQUEST, message);
++    }
++
++    public static BadRequestException invalidAmount(String message) {
++        return new BadRequestException(ErrorCode.INVALID_AMOUNT, message);
++    }
++
++    public static BadRequestException invalidPeriod(String message) {
++        return new BadRequestException(ErrorCode.INVALID_PERIOD, message);
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/exception/ConflictException.java b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/ConflictException.java
+new file mode 100644
+index 0000000..f46b728
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/ConflictException.java
+@@ -0,0 +1,13 @@
++package com.splitpay.budget.exception;
++
++import org.springframework.http.HttpStatus;
++
++/**
++ * Conflit metier (409).
++ */
++public class ConflictException extends ApiException {
++
++    public ConflictException(ErrorCode code, String message) {
++        super(code, HttpStatus.CONFLICT, message);
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/exception/ErrorCode.java b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/ErrorCode.java
+new file mode 100644
+index 0000000..7934361
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/ErrorCode.java
+@@ -0,0 +1,37 @@
++package com.splitpay.budget.exception;
++
++import org.springframework.http.HttpStatus;
++
++/** Codes d'erreur exposes par l'API (champ `code` du format d'erreur unique). */
++public enum ErrorCode {
++
++    VALIDATION_ERROR,
++    INVALID_ARGUMENT,
++    MALFORMED_REQUEST,
++    INVALID_AMOUNT,
++    INVALID_PERIOD,
++    UNAUTHORIZED,
++    FORBIDDEN,
++    NOT_GROUP_MEMBER,
++    RESOURCE_NOT_FOUND,
++    BUDGET_NOT_EDITABLE,
++    BUDGET_PERIOD_OVERLAP,
++    CATEGORY_NAME_DUPLICATE,
++    ALLOCATION_EXCEEDS_TOTAL,
++    DATA_CONFLICT,
++    UPSTREAM_UNAVAILABLE,
++    INTERNAL_ERROR;
++
++    public HttpStatus defaultStatus() {
++        return switch (this) {
++            case RESOURCE_NOT_FOUND -> HttpStatus.NOT_FOUND;
++            case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
++            case FORBIDDEN, NOT_GROUP_MEMBER -> HttpStatus.FORBIDDEN;
++            case BUDGET_NOT_EDITABLE, BUDGET_PERIOD_OVERLAP, CATEGORY_NAME_DUPLICATE,
++                    ALLOCATION_EXCEEDS_TOTAL, DATA_CONFLICT -> HttpStatus.CONFLICT;
++            case UPSTREAM_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
++            case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
++            default -> HttpStatus.BAD_REQUEST;
++        };
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/exception/GlobalExceptionHandler.java b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/GlobalExceptionHandler.java
+new file mode 100644
+index 0000000..3b2171d
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/GlobalExceptionHandler.java
+@@ -0,0 +1,146 @@
++package com.splitpay.budget.exception;
++
++import com.splitpay.budget.dto.error.ErrorResponse;
++import com.splitpay.budget.dto.error.FieldValidationError;
++import jakarta.servlet.http.HttpServletRequest;
++import jakarta.validation.ConstraintViolationException;
++import java.util.List;
++import lombok.extern.slf4j.Slf4j;
++import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.http.HttpStatus;
++import org.springframework.http.ResponseEntity;
++import org.springframework.security.access.AccessDeniedException;
++import org.springframework.http.converter.HttpMessageNotReadableException;
++import org.springframework.web.bind.MethodArgumentNotValidException;
++import org.springframework.web.bind.annotation.ExceptionHandler;
++import org.springframework.web.bind.annotation.RestControllerAdvice;
++import org.springframework.web.method.annotation.HandlerMethodValidationException;
++import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
++
++/**
++ * Gestion centralisee des erreurs : un format unique pour toute l'API.
++ */
++@RestControllerAdvice
++@Slf4j
++public class GlobalExceptionHandler {
++
++    /* ===================== 400 ===================== */
++
++    @ExceptionHandler(MethodArgumentNotValidException.class)
++    public ResponseEntity<ErrorResponse> handleBodyValidation(MethodArgumentNotValidException ex,
++                                                              HttpServletRequest request) {
++        List<FieldValidationError> errors = ex.getBindingResult().getFieldErrors().stream()
++                .map(fe -> new FieldValidationError(fe.getField(), fe.getDefaultMessage()))
++                .toList();
++        return build(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR,
++                "La requete contient des champs invalides.", request, errors);
++    }
++
++    @ExceptionHandler(ConstraintViolationException.class)
++    public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex,
++                                                                   HttpServletRequest request) {
++        List<FieldValidationError> errors = ex.getConstraintViolations().stream()
++                .map(cv -> new FieldValidationError(lastNode(cv.getPropertyPath().toString()), cv.getMessage()))
++                .toList();
++        return build(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR,
++                "Un ou plusieurs parametres de la requete sont invalides.", request, errors);
++    }
++
++    /** Validation native des parametres de methode de controller (Spring MVC 6.1+). */
++    @ExceptionHandler(HandlerMethodValidationException.class)
++    public ResponseEntity<ErrorResponse> handleHandlerMethodValidation(HandlerMethodValidationException ex,
++                                                                      HttpServletRequest request) {
++        List<FieldValidationError> errors = ex.getAllValidationResults().stream()
++                .flatMap(result -> {
++                    String field = result.getMethodParameter().getParameterName();
++                    return result.getResolvableErrors().stream()
++                            .map(error -> new FieldValidationError(field, error.getDefaultMessage()));
++                })
++                .toList();
++        return build(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR,
++                "Un ou plusieurs parametres de la requete sont invalides.", request, errors);
++    }
++
++    @ExceptionHandler(HttpMessageNotReadableException.class)
++    public ResponseEntity<ErrorResponse> handleUnreadable(HttpMessageNotReadableException ex,
++                                                          HttpServletRequest request) {
++        log.debug("Corps de requete illisible : {}", ex.getMessage());
++        return build(HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST,
++                "Le corps de la requete est mal forme (JSON invalide, date ou type illisible).", request, List.of());
++    }
++
++    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
++    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
++                                                            HttpServletRequest request) {
++        String name = ex.getName();
++        Class<?> requiredType = ex.getRequiredType();
++        String message;
++        if (requiredType != null && requiredType.isEnum()) {
++            message = "Valeur invalide pour le parametre '" + name + "'. Valeurs acceptees : "
++                    + acceptedValues(requiredType) + ".";
++        } else {
++            message = "Valeur invalide pour le parametre '" + name + "' (format attendu : "
++                    + (requiredType == null ? "inconnu" : requiredType.getSimpleName()) + ").";
++        }
++        return build(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_ARGUMENT, message, request, List.of());
++    }
++
++    /* ===================== 401 / 404 / 409 ===================== */
++
++    @ExceptionHandler(ApiException.class)
++    public ResponseEntity<ErrorResponse> handleApiException(ApiException ex, HttpServletRequest request) {
++        return build(ex.getStatus(), ex.getCode(), ex.getMessage(), request, List.of());
++    }
++
++    @ExceptionHandler(AccessDeniedException.class)
++    public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex,
++                                                             HttpServletRequest request) {
++        return build(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN,
++                "Vous n'etes pas autorise a effectuer cette action.", request, List.of());
++    }
++
++    /**
++     * Violation d'une contrainte d'unicite (budget_id, LOWER(category_name)) : conflit metier.
++     */
++    @ExceptionHandler(DataIntegrityViolationException.class)
++    public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex,
++                                                             HttpServletRequest request) {
++        log.warn("Violation de contrainte en base : {}", ex.getMostSpecificCause().getMessage());
++        return build(HttpStatus.CONFLICT, ErrorCode.DATA_CONFLICT,
++                "La ressource entre en conflit avec une ressource existante.", request, List.of());
++    }
++
++    /* ===================== 500 ===================== */
++
++    @ExceptionHandler(Exception.class)
++    public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
++        log.error("Erreur inattendue", ex);
++        return build(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR,
++                "Une erreur interne est survenue.", request, List.of());
++    }
++
++    /* ===================== Helpers ===================== */
++
++    private ResponseEntity<ErrorResponse> build(HttpStatus status, ErrorCode code, String message,
++                                                HttpServletRequest request, List<FieldValidationError> errors) {
++        return ResponseEntity.status(status)
++                .body(ErrorResponse.of(status, code, message, request.getRequestURI(), errors));
++    }
++
++    private static String lastNode(String propertyPath) {
++        int index = propertyPath.lastIndexOf('.');
++        return index < 0 ? propertyPath : propertyPath.substring(index + 1);
++    }
++
++    private static String acceptedValues(Class<?> enumType) {
++        Object[] constants = enumType.getEnumConstants();
++        StringBuilder builder = new StringBuilder();
++        for (int i = 0; i < constants.length; i++) {
++            if (i > 0) {
++                builder.append(", ");
++            }
++            builder.append(constants[i]);
++        }
++        return builder.toString();
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/exception/ResourceNotFoundException.java b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/ResourceNotFoundException.java
+new file mode 100644
+index 0000000..16546f4
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/ResourceNotFoundException.java
+@@ -0,0 +1,13 @@
++package com.splitpay.budget.exception;
++
++import org.springframework.http.HttpStatus;
++
++/**
++ * Ressource inexistante ou n'appartenant pas a l'utilisateur connecte (404, jamais 403).
++ */
++public class ResourceNotFoundException extends ApiException {
++
++    public ResourceNotFoundException(String message) {
++        super(ErrorCode.RESOURCE_NOT_FOUND, HttpStatus.NOT_FOUND, message);
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/exception/UnauthorizedException.java b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/UnauthorizedException.java
+new file mode 100644
+index 0000000..ba4c719
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/exception/UnauthorizedException.java
+@@ -0,0 +1,13 @@
++package com.splitpay.budget.exception;
++
++import org.springframework.http.HttpStatus;
++
++/**
++ * Jeton absent ou inexploitable (401).
++ */
++public class UnauthorizedException extends ApiException {
++
++    public UnauthorizedException(String message) {
++        super(ErrorCode.UNAUTHORIZED, HttpStatus.UNAUTHORIZED, message);
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/EventEnvelope.java b/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/EventEnvelope.java
+new file mode 100644
+index 0000000..7143733
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/EventEnvelope.java
+@@ -0,0 +1,22 @@
++package com.splitpay.budget.messaging;
++
++import java.time.Instant;
++import java.util.UUID;
++
++/**
++ * Enveloppe commune de tous les messages sur {@code splitpay.events} :
++ * {eventId, type, occurredAt, producer, data}. Le {@code type} sert aussi de cle
++ * de routing. Format identique a celui du user-service.
++ */
++public record EventEnvelope<T>(
++        UUID eventId,
++        String type,
++        Instant occurredAt,
++        String producer,
++        T data
++) {
++
++    public static <T> EventEnvelope<T> of(String type, String producer, T data) {
++        return new EventEnvelope<>(UUID.randomUUID(), type, Instant.now(), producer, data);
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/EventPublisher.java b/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/EventPublisher.java
+new file mode 100644
+index 0000000..ef653b1
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/EventPublisher.java
+@@ -0,0 +1,89 @@
++package com.splitpay.budget.messaging;
++
++import com.fasterxml.jackson.databind.ObjectMapper;
++import java.nio.charset.StandardCharsets;
++import lombok.extern.slf4j.Slf4j;
++import org.springframework.amqp.core.Message;
++import org.springframework.amqp.core.MessageDeliveryMode;
++import org.springframework.amqp.core.MessageProperties;
++import org.springframework.amqp.rabbit.core.RabbitTemplate;
++import org.springframework.beans.factory.annotation.Value;
++import org.springframework.context.ApplicationEventPublisher;
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.event.TransactionPhase;
++import org.springframework.transaction.event.TransactionalEventListener;
++import org.springframework.transaction.support.TransactionSynchronizationManager;
++
++/**
++ * Publie les evenements de domaine sur {@code splitpay.events}.
++ * <p>
++ * Deux garanties, identiques au user-service :
++ * <ul>
++ *   <li>le message n'est emis qu'apres le commit de la transaction englobante :
++ *       aucun abonne ne voit un evenement pour des donnees annulees ;</li>
++ *   <li>une panne du broker ne fait jamais echouer la requete HTTP (log + abandon).</li>
++ * </ul>
++ */
++@Component
++@Slf4j
++public class EventPublisher {
++
++    private final ApplicationEventPublisher applicationEventPublisher;
++    private final RabbitTemplate rabbitTemplate;
++    private final ObjectMapper objectMapper;
++    private final String exchange;
++    private final String producer;
++
++    public EventPublisher(ApplicationEventPublisher applicationEventPublisher,
++                          RabbitTemplate rabbitTemplate,
++                          ObjectMapper objectMapper,
++                          @Value("${budget.rabbitmq.exchange:splitpay.events}") String exchange,
++                          @Value("${budget.events.producer:budget-service}") String producer) {
++        this.applicationEventPublisher = applicationEventPublisher;
++        this.rabbitTemplate = rabbitTemplate;
++        this.objectMapper = objectMapper;
++        this.exchange = exchange;
++        this.producer = producer;
++    }
++
++    /**
++     * A appeler depuis une methode de service transactionnelle : l'evenement est
++     * reellement emis apres le commit (ou immediatement hors transaction).
++     */
++    public void publish(String type, Object payload) {
++        if (TransactionSynchronizationManager.isSynchronizationActive()) {
++            applicationEventPublisher.publishEvent(new PendingEvent(type, payload));
++        } else {
++            send(type, payload);
++        }
++    }
++
++    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
++    public void onTransactionCommitted(PendingEvent event) {
++        send(event.type(), event.payload());
++    }
++
++    private void send(String type, Object payload) {
++        EventEnvelope<Object> envelope = EventEnvelope.of(type, producer, payload);
++        try {
++            byte[] body = objectMapper.writeValueAsBytes(envelope);
++
++            MessageProperties properties = new MessageProperties();
++            properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
++            properties.setContentEncoding(StandardCharsets.UTF_8.name());
++            properties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
++            properties.setMessageId(envelope.eventId().toString());
++            properties.setType(type);
++
++            rabbitTemplate.send(exchange, type, new Message(body, properties));
++            log.debug("Published {} event {}", type, envelope.eventId());
++        } catch (Exception ex) {
++            // Volontaire : un RabbitMQ indisponible ne doit pas casser l'API.
++            log.warn("Could not publish {} event {}: {}", type, envelope.eventId(), ex.getMessage());
++        }
++    }
++
++    /** Hop interne servant a differer l'emission reelle apres le commit. */
++    public record PendingEvent(String type, Object payload) {
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/EventTypes.java b/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/EventTypes.java
+new file mode 100644
+index 0000000..969d3dd
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/EventTypes.java
+@@ -0,0 +1,17 @@
++package com.splitpay.budget.messaging;
++
++/** Cles de routing utilisees sur l'exchange topic {@code splitpay.events}. */
++public final class EventTypes {
++
++    /** Publie par l'expense-service, consomme ici. */
++    public static final String EXPENSE_CREATED = "expense.created";
++
++    /** Publie par l'expense-service, consomme ici. */
++    public static final String EXPENSE_CANCELLED = "expense.cancelled";
++
++    /** Publie ici, consomme par le notification-service. */
++    public static final String BUDGET_THRESHOLD_REACHED = "budget.threshold-reached";
++
++    private EventTypes() {
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/ExpenseEventConsumer.java b/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/ExpenseEventConsumer.java
+new file mode 100644
+index 0000000..6eb47a3
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/ExpenseEventConsumer.java
+@@ -0,0 +1,139 @@
++package com.splitpay.budget.messaging;
++
++import com.fasterxml.jackson.databind.ObjectMapper;
++import com.splitpay.budget.entity.ProcessedEvent;
++import com.splitpay.budget.repository.ProcessedEventRepository;
++import com.splitpay.budget.service.SpendingTrackingService;
++import java.math.BigDecimal;
++import java.nio.charset.StandardCharsets;
++import java.time.Instant;
++import java.time.LocalDate;
++import java.time.ZoneOffset;
++import java.util.Map;
++import java.util.UUID;
++import lombok.extern.slf4j.Slf4j;
++import org.springframework.amqp.core.Message;
++import org.springframework.amqp.rabbit.annotation.RabbitListener;
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Consomme {@code expense.created} et {@code expense.cancelled} (publies par l'expense-service)
++ * pour tenir a jour le suivi des depenses par categorie.
++ * <p>
++ * Champs attendus dans {@code data} : {@code groupId}, {@code amount}, {@code category}
++ * et, facultatif, {@code expenseDate} (ISO yyyy-MM-dd ; a defaut la date de l'evenement).
++ * <p>
++ * Idempotent : l'id de l'evenement est enregistre dans {@code processed_events} dans la
++ * meme transaction que l'effet de bord, donc une redelivery est sans effet. Un message
++ * illisible, de type inconnu ou sans les champs requis est logue puis acquitte au lieu
++ * d'etre reessaye indefiniment.
++ */
++@Component
++@Slf4j
++public class ExpenseEventConsumer {
++
++    private final ObjectMapper objectMapper;
++    private final ProcessedEventRepository processedEventRepository;
++    private final SpendingTrackingService trackingService;
++
++    public ExpenseEventConsumer(ObjectMapper objectMapper,
++                                ProcessedEventRepository processedEventRepository,
++                                SpendingTrackingService trackingService) {
++        this.objectMapper = objectMapper;
++        this.processedEventRepository = processedEventRepository;
++        this.trackingService = trackingService;
++    }
++
++    @RabbitListener(queues = "${budget.rabbitmq.queue:budget.queue}")
++    @Transactional
++    public void onMessage(Message message) {
++        String body = new String(message.getBody(), StandardCharsets.UTF_8);
++
++        IncomingEvent event;
++        try {
++            event = objectMapper.readValue(body, IncomingEvent.class);
++        } catch (Exception ex) {
++            log.warn("Dropping unreadable message on {}: {}",
++                    message.getMessageProperties().getConsumerQueue(), ex.getMessage());
++            return;
++        }
++
++        boolean created = EventTypes.EXPENSE_CREATED.equals(event.type());
++        boolean cancelled = EventTypes.EXPENSE_CANCELLED.equals(event.type());
++        if (event.eventId() == null || !(created || cancelled)) {
++            log.debug("Ignoring event of type {}", event.type());
++            return;
++        }
++        if (processedEventRepository.existsById(event.eventId())) {
++            log.debug("Event {} already processed, ignoring", event.eventId());
++            return;
++        }
++
++        handle(event, created);
++        processedEventRepository.save(new ProcessedEvent(event.eventId(), Instant.now()));
++    }
++
++    private void handle(IncomingEvent event, boolean created) {
++        Map<String, Object> data = event.data();
++        UUID groupId = asUuid(data == null ? null : data.get("groupId"));
++        BigDecimal amount = asAmount(data == null ? null : data.get("amount"));
++        String category = data == null || data.get("category") == null ? null : data.get("category").toString().trim();
++
++        if (groupId == null || amount == null || category == null || category.isEmpty()) {
++            log.warn("{} {} lacks groupId/amount/category, ignoring", event.type(), event.eventId());
++            return;
++        }
++        LocalDate date = asDate(data.get("expenseDate"), event.occurredAt());
++
++        if (created) {
++            trackingService.recordExpense(groupId, category, amount, date);
++        } else {
++            trackingService.reverseExpense(groupId, category, amount, date);
++        }
++    }
++
++    private static UUID asUuid(Object value) {
++        if (value == null) {
++            return null;
++        }
++        try {
++            return UUID.fromString(value.toString());
++        } catch (IllegalArgumentException ex) {
++            return null;
++        }
++    }
++
++    private static BigDecimal asAmount(Object value) {
++        if (value == null) {
++            return null;
++        }
++        try {
++            BigDecimal amount = new BigDecimal(value.toString());
++            return amount.signum() > 0 ? amount : null;
++        } catch (NumberFormatException ex) {
++            return null;
++        }
++    }
++
++    private static LocalDate asDate(Object value, Instant fallback) {
++        if (value != null) {
++            try {
++                return LocalDate.parse(value.toString().substring(0, Math.min(10, value.toString().length())));
++            } catch (Exception ex) {
++                // date illisible : on retombe sur la date de l'evenement
++            }
++        }
++        return (fallback == null ? Instant.now() : fallback).atZone(ZoneOffset.UTC).toLocalDate();
++    }
++
++    /** Forme deserialisee de l'enveloppe commune ; {@code data} reste une map. */
++    private record IncomingEvent(
++            UUID eventId,
++            String type,
++            Instant occurredAt,
++            String producer,
++            Map<String, Object> data
++    ) {
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/payload/BudgetThresholdReachedPayload.java b/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/payload/BudgetThresholdReachedPayload.java
+new file mode 100644
+index 0000000..22f6127
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/messaging/payload/BudgetThresholdReachedPayload.java
+@@ -0,0 +1,22 @@
++package com.splitpay.budget.messaging.payload;
++
++import java.math.BigDecimal;
++import java.util.UUID;
++
++/**
++ * Contenu de {@code budget.threshold-reached} : une categorie vient d'atteindre
++ * son seuil d'alerte. {@code userId} designe le createur du budget (destinataire
++ * de la notification).
++ */
++public record BudgetThresholdReachedPayload(
++        UUID budgetId,
++        UUID groupId,
++        UUID userId,
++        String budgetName,
++        String categoryName,
++        BigDecimal allocatedAmount,
++        BigDecimal spentAmount,
++        BigDecimal usagePercent,
++        int thresholdPercent
++) {
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/repository/BudgetCategoryRepository.java b/Backend/budget-service/src/main/java/com/splitpay/budget/repository/BudgetCategoryRepository.java
+new file mode 100644
+index 0000000..c45b277
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/repository/BudgetCategoryRepository.java
+@@ -0,0 +1,31 @@
++package com.splitpay.budget.repository;
++
++import com.splitpay.budget.entity.BudgetCategory;
++import jakarta.persistence.LockModeType;
++import java.util.Optional;
++import java.util.UUID;
++import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Lock;
++import org.springframework.data.jpa.repository.Query;
++import org.springframework.data.repository.query.Param;
++import org.springframework.stereotype.Repository;
++
++@Repository
++public interface BudgetCategoryRepository extends JpaRepository<BudgetCategory, UUID> {
++
++    boolean existsByBudget_IdAndCategoryNameIgnoreCase(UUID budgetId, String categoryName);
++
++    boolean existsByBudget_IdAndCategoryNameIgnoreCaseAndIdNot(UUID budgetId, String categoryName, UUID id);
++
++    Optional<BudgetCategory> findByIdAndBudget_Id(UUID id, UUID budgetId);
++
++    Optional<BudgetCategory> findByBudget_IdAndCategoryNameIgnoreCase(UUID budgetId, String categoryName);
++
++    /**
++     * Lecture avec verrou ecriture : deux evenements concurrents sur la meme categorie
++     * ne doivent pas ecraser mutuellement leur increment de {@code spentAmount}.
++     */
++    @Lock(LockModeType.PESSIMISTIC_WRITE)
++    @Query("select c from BudgetCategory c where c.budget.id = :budgetId and lower(c.categoryName) = lower(:name)")
++    Optional<BudgetCategory> findForUpdate(@Param("budgetId") UUID budgetId, @Param("name") String name);
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/repository/BudgetRepository.java b/Backend/budget-service/src/main/java/com/splitpay/budget/repository/BudgetRepository.java
+new file mode 100644
+index 0000000..60db6a1
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/repository/BudgetRepository.java
+@@ -0,0 +1,42 @@
++package com.splitpay.budget.repository;
++
++import com.splitpay.budget.entity.Budget;
++import com.splitpay.budget.entity.BudgetStatus;
++import java.time.LocalDate;
++import java.util.List;
++import java.util.Optional;
++import java.util.UUID;
++import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Query;
++import org.springframework.data.repository.query.Param;
++import org.springframework.stereotype.Repository;
++
++@Repository
++public interface BudgetRepository extends JpaRepository<Budget, UUID> {
++
++    List<Budget> findByGroupIdOrderByStartDateDesc(UUID groupId);
++
++    List<Budget> findByGroupIdAndStatusOrderByStartDateDesc(UUID groupId, BudgetStatus status);
++
++    /** Budget ACTIVE du groupe dont la periode couvre {@code date}. */
++    @Query("""
++            select b from Budget b
++            where b.groupId = :groupId
++              and b.status = com.splitpay.budget.entity.BudgetStatus.ACTIVE
++              and b.startDate <= :date and b.endDate >= :date
++            """)
++    Optional<Budget> findActiveCovering(@Param("groupId") UUID groupId, @Param("date") LocalDate date);
++
++    /** Budgets ACTIVE du groupe dont la periode chevauche [start, end], hors {@code excludeId} (passer un UUID nul-sentinelle, jamais null : PostgreSQL ne type pas un parametre null). */
++    @Query("""
++            select count(b) > 0 from Budget b
++            where b.groupId = :groupId
++              and b.status = com.splitpay.budget.entity.BudgetStatus.ACTIVE
++              and b.id <> :excludeId
++              and b.startDate <= :end and b.endDate >= :start
++            """)
++    boolean existsActiveOverlap(@Param("groupId") UUID groupId,
++                                @Param("start") LocalDate start,
++                                @Param("end") LocalDate end,
++                                @Param("excludeId") UUID excludeId);
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/repository/ProcessedEventRepository.java b/Backend/budget-service/src/main/java/com/splitpay/budget/repository/ProcessedEventRepository.java
+new file mode 100644
+index 0000000..6d62018
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/repository/ProcessedEventRepository.java
+@@ -0,0 +1,11 @@
++package com.splitpay.budget.repository;
++
++import com.splitpay.budget.entity.ProcessedEvent;
++import java.util.UUID;
++import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.stereotype.Repository;
++
++/** Stockage d'idempotence des evenements RabbitMQ consommes. */
++@Repository
++public interface ProcessedEventRepository extends JpaRepository<ProcessedEvent, UUID> {
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/security/CurrentUserProvider.java b/Backend/budget-service/src/main/java/com/splitpay/budget/security/CurrentUserProvider.java
+new file mode 100644
+index 0000000..6265129
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/security/CurrentUserProvider.java
+@@ -0,0 +1,61 @@
++package com.splitpay.budget.security;
++
++import com.splitpay.budget.client.UserClient;
++import com.splitpay.budget.exception.UnauthorizedException;
++import java.util.UUID;
++import org.springframework.security.authentication.AnonymousAuthenticationToken;
++import org.springframework.security.core.Authentication;
++import org.springframework.security.core.context.SecurityContextHolder;
++import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
++import org.springframework.stereotype.Component;
++
++/**
++ * Extraction de l'identifiant utilisateur depuis l'identite authentifiee.
++ * <p>
++ * Les deux profils de securite exposent le SplitPay user id (UUID) comme nom de
++ * l'authentification : le claim {@code sub} pour le JWT Keycloak, l'entete
++ * {@code X-Dev-User} en dev. Le reste de l'application n'accede donc jamais
++ * directement au jeton.
++ */
++@Component
++public class CurrentUserProvider {
++
++    private final UserClient userClient;
++
++    public CurrentUserProvider(UserClient userClient) {
++        this.userClient = userClient;
++    }
++
++    public UUID requireUserId() {
++        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
++        if (authentication == null
++                || !authentication.isAuthenticated()
++                || authentication instanceof AnonymousAuthenticationToken) {
++            throw new UnauthorizedException("Authentification requise.");
++        }
++        String name = authentication.getName();
++        if (name == null || name.isBlank()) {
++            throw new UnauthorizedException("L'identite authentifiee est vide.");
++        }
++        if (authentication instanceof JwtAuthenticationToken) {
++            var profile = userClient.getCurrentUser();
++            if (profile == null || profile.id() == null) {
++                throw new UnauthorizedException("Aucun profil SplitPay n'est lie a cette identite.");
++            }
++            return profile.id();
++        }
++        try {
++            return UUID.fromString(name);
++        } catch (IllegalArgumentException ex) {
++            throw new UnauthorizedException("L'identifiant de l'utilisateur n'est pas un UUID valide.");
++        }
++    }
++
++    /** True when the authenticated identity carries ROLE_ADMIN. */
++    public boolean isAdmin() {
++        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
++        return authentication != null
++                && authentication.getAuthorities().stream()
++                        .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/security/DevUserFilter.java b/Backend/budget-service/src/main/java/com/splitpay/budget/security/DevUserFilter.java
+new file mode 100644
+index 0000000..5b3fb99
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/security/DevUserFilter.java
+@@ -0,0 +1,85 @@
++package com.splitpay.budget.security;
++
++import jakarta.servlet.FilterChain;
++import jakarta.servlet.ServletException;
++import jakarta.servlet.http.HttpServletRequest;
++import jakarta.servlet.http.HttpServletResponse;
++import java.io.IOException;
++import java.util.List;
++import java.util.Map;
++import java.util.UUID;
++import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
++import org.springframework.security.core.authority.SimpleGrantedAuthority;
++import org.springframework.security.core.context.SecurityContext;
++import org.springframework.security.core.context.SecurityContextHolder;
++import org.springframework.web.filter.OncePerRequestFilter;
++
++/**
++ * DEV ONLY - replaces the Keycloak JWT with the {@code X-Dev-User} header.
++ * <p>
++ * Unlike the account-service, the budget service identifies a user by its
++ * SplitPay id (a UUID), never by the Keycloak subject. The filter therefore
++ * resolves the header to a SplitPay user id:
++ * <ul>
++ *   <li>a seeded identity name ({@code dev-alice}, ...) maps to the same UUID as
++ *       the account-service dev seed, so the KYC call finds the user;</li>
++ *   <li>a raw UUID is used as is;</li>
++ *   <li>anything else falls back to {@link #DEFAULT_USER}.</li>
++ * </ul>
++ * This filter is only ever added to the chain by the "dev" profile.
++ */
++public class DevUserFilter extends OncePerRequestFilter {
++
++    public static final String HEADER = "X-Dev-User";
++    public static final String DEFAULT_USER = "dev-alice";
++
++    /** Seeded identities (account-service sql/schema.sql) and their SplitPay id + role. */
++    private static final Map<String, Seed> SEEDED_USERS = Map.of(
++            "dev-alice", new Seed(UUID.fromString("11111111-1111-1111-1111-111111111111"), "STUDENT"),
++            "dev-bob", new Seed(UUID.fromString("22222222-2222-2222-2222-222222222222"), "STUDENT"),
++            "dev-chloe", new Seed(UUID.fromString("33333333-3333-3333-3333-333333333333"), "STUDENT"),
++            "dev-admin", new Seed(UUID.fromString("44444444-4444-4444-4444-444444444444"), "ADMIN"),
++            "malekmej@gmail.com", new Seed(UUID.fromString("94cda2cd-4ee6-4f5c-ae84-9a677e8e0e0c"), "ADMIN")
++    );
++
++    @Override
++    protected void doFilterInternal(HttpServletRequest request,
++                                    HttpServletResponse response,
++                                    FilterChain filterChain) throws ServletException, IOException {
++
++        String identity = request.getHeader(HEADER);
++        if (identity == null || identity.isBlank()) {
++            identity = DEFAULT_USER;
++        }
++        identity = identity.trim();
++
++        Seed seed = resolve(identity);
++        List<SimpleGrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_" + seed.role()));
++
++        UsernamePasswordAuthenticationToken authentication =
++                new UsernamePasswordAuthenticationToken(seed.userId().toString(), null, authorities);
++        // Keep the raw header so the Feign relay can forward the very same value.
++        authentication.setDetails(identity);
++
++        SecurityContext context = SecurityContextHolder.createEmptyContext();
++        context.setAuthentication(authentication);
++        SecurityContextHolder.setContext(context);
++
++        filterChain.doFilter(request, response);
++    }
++
++    private static Seed resolve(String identity) {
++        Seed seeded = SEEDED_USERS.get(identity);
++        if (seeded != null) {
++            return seeded;
++        }
++        try {
++            return new Seed(UUID.fromString(identity), "STUDENT");
++        } catch (IllegalArgumentException ex) {
++            return SEEDED_USERS.get(DEFAULT_USER);
++        }
++    }
++
++    private record Seed(UUID userId, String role) {
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/service/BudgetService.java b/Backend/budget-service/src/main/java/com/splitpay/budget/service/BudgetService.java
+new file mode 100644
+index 0000000..fc8e588
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/service/BudgetService.java
+@@ -0,0 +1,285 @@
++package com.splitpay.budget.service;
++
++import com.splitpay.budget.config.BudgetProperties;
++import com.splitpay.budget.dto.AvailabilityResponse;
++import com.splitpay.budget.dto.BudgetResponse;
++import com.splitpay.budget.dto.CategoryRequest;
++import com.splitpay.budget.dto.CategoryResponse;
++import com.splitpay.budget.dto.CreateBudgetRequest;
++import com.splitpay.budget.dto.UpdateBudgetRequest;
++import com.splitpay.budget.entity.Budget;
++import com.splitpay.budget.entity.BudgetCategory;
++import com.splitpay.budget.entity.BudgetStatus;
++import com.splitpay.budget.exception.ApiException;
++import com.splitpay.budget.exception.BadRequestException;
++import com.splitpay.budget.exception.ConflictException;
++import com.splitpay.budget.exception.ErrorCode;
++import com.splitpay.budget.exception.ResourceNotFoundException;
++import com.splitpay.budget.repository.BudgetCategoryRepository;
++import com.splitpay.budget.repository.BudgetRepository;
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.time.LocalDate;
++import java.util.Comparator;
++import java.util.List;
++import java.util.Optional;
++import java.util.UUID;
++import lombok.RequiredArgsConstructor;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Logique metier des budgets : CRUD, categories et plafonds, consultation des
++ * depenses par categorie. Toute operation exige que l'appelant soit membre du
++ * groupe du budget (verifie par {@link GroupGateway}).
++ */
++@Service
++@RequiredArgsConstructor
++public class BudgetService {
++
++    /** Sentinelle "aucun budget a exclure" pour {@code existsActiveOverlap}. */
++    private static final UUID NO_BUDGET = new UUID(0L, 0L);
++
++    private final BudgetRepository budgetRepository;
++    private final BudgetCategoryRepository categoryRepository;
++    private final GroupGateway groupGateway;
++    private final ThresholdNotifier thresholdNotifier;
++    private final BudgetProperties properties;
++
++    /* ===================== Budgets ===================== */
++
++    @Transactional
++    public BudgetResponse create(CreateBudgetRequest request, UUID userId) {
++        groupGateway.requireMember(request.groupId(), userId);
++        requirePeriod(request.startDate(), request.endDate());
++        if (budgetRepository.existsActiveOverlap(request.groupId(), request.startDate(), request.endDate(), NO_BUDGET)) {
++            throw overlap();
++        }
++
++        Budget budget = new Budget();
++        budget.setGroupId(request.groupId());
++        budget.setCreatedBy(userId);
++        budget.setName(request.name().trim());
++        budget.setTotalAmount(money(request.totalAmount()));
++        budget.setStartDate(request.startDate());
++        budget.setEndDate(request.endDate());
++        budget.setStatus(BudgetStatus.ACTIVE);
++        budget.setAlertThresholdPercent(thresholdOrDefault(request.alertThresholdPercent()));
++
++        if (request.categories() != null) {
++            for (CategoryRequest c : request.categories()) {
++                requireUniqueName(budget, c.categoryName(), null);
++                budget.addCategory(newCategory(c));
++            }
++        }
++        requireWithinTotal(budget.getTotalAmount(), budget.allocatedTotal());
++        return BudgetResponse.from(budgetRepository.save(budget));
++    }
++
++    @Transactional(readOnly = true)
++    public List<BudgetResponse> list(UUID groupId, BudgetStatus status, UUID userId) {
++        groupGateway.requireMember(groupId, userId);
++        List<Budget> budgets = status == null
++                ? budgetRepository.findByGroupIdOrderByStartDateDesc(groupId)
++                : budgetRepository.findByGroupIdAndStatusOrderByStartDateDesc(groupId, status);
++        return budgets.stream().map(BudgetResponse::from).toList();
++    }
++
++    @Transactional(readOnly = true)
++    public BudgetResponse get(UUID budgetId, UUID userId) {
++        return BudgetResponse.from(loadForMember(budgetId, userId));
++    }
++
++    @Transactional
++    public BudgetResponse update(UUID budgetId, UpdateBudgetRequest request, UUID userId) {
++        Budget budget = loadForMember(budgetId, userId);
++        requireEditable(budget);
++        requirePeriod(request.startDate(), request.endDate());
++        if (budgetRepository.existsActiveOverlap(budget.getGroupId(), request.startDate(), request.endDate(), budget.getId())) {
++            throw overlap();
++        }
++        BigDecimal newTotal = money(request.totalAmount());
++        requireWithinTotal(newTotal, budget.allocatedTotal());
++
++        budget.setName(request.name().trim());
++        budget.setTotalAmount(newTotal);
++        budget.setStartDate(request.startDate());
++        budget.setEndDate(request.endDate());
++        if (request.alertThresholdPercent() != null) {
++            budget.setAlertThresholdPercent(request.alertThresholdPercent());
++            // un nouveau seuil peut declencher ou rearmer des alertes
++            budget.getCategories().forEach(c -> thresholdNotifier.evaluate(budget, c));
++        }
++        return BudgetResponse.from(budget);
++    }
++
++    @Transactional
++    public BudgetResponse updateStatus(UUID budgetId, BudgetStatus status, UUID userId) {
++        Budget budget = loadForMember(budgetId, userId);
++        if (budget.getStatus() == status) {
++            return BudgetResponse.from(budget);
++        }
++        if (status == BudgetStatus.ACTIVE
++                && budgetRepository.existsActiveOverlap(budget.getGroupId(), budget.getStartDate(),
++                budget.getEndDate(), budget.getId())) {
++            throw overlap();
++        }
++        budget.setStatus(status);
++        return BudgetResponse.from(budget);
++    }
++
++    @Transactional
++    public void delete(UUID budgetId, UUID userId) {
++        Budget budget = loadForMember(budgetId, userId);
++        budgetRepository.delete(budget);
++    }
++
++    /* ===================== Categories ===================== */
++
++    @Transactional(readOnly = true)
++    public List<CategoryResponse> listCategories(UUID budgetId, UUID userId) {
++        Budget budget = loadForMember(budgetId, userId);
++        // categories les plus consommees d'abord : l'ecart au plafond saute aux yeux
++        return budget.getCategories().stream()
++                .sorted(Comparator.comparing(BudgetCategory::usagePercent).reversed())
++                .map(CategoryResponse::from)
++                .toList();
++    }
++
++    @Transactional
++    public CategoryResponse addCategory(UUID budgetId, CategoryRequest request, UUID userId) {
++        Budget budget = loadForMember(budgetId, userId);
++        requireEditable(budget);
++        requireUniqueName(budget, request.categoryName(), null);
++
++        BudgetCategory category = newCategory(request);
++        requireWithinTotal(budget.getTotalAmount(), budget.allocatedTotal().add(category.getAllocatedAmount()));
++        budget.addCategory(category);
++        budgetRepository.flush();
++        return CategoryResponse.from(category);
++    }
++
++    @Transactional
++    public CategoryResponse updateCategory(UUID budgetId, UUID categoryId, CategoryRequest request, UUID userId) {
++        Budget budget = loadForMember(budgetId, userId);
++        requireEditable(budget);
++        BudgetCategory category = categoryRepository.findByIdAndBudget_Id(categoryId, budgetId)
++                .orElseThrow(() -> new ResourceNotFoundException("Categorie introuvable."));
++        requireUniqueName(budget, request.categoryName(), categoryId);
++
++        BigDecimal newCeiling = money(request.allocatedAmount());
++        BigDecimal othersAllocated = budget.allocatedTotal().subtract(category.getAllocatedAmount());
++        requireWithinTotal(budget.getTotalAmount(), othersAllocated.add(newCeiling));
++
++        category.setCategoryName(request.categoryName().trim());
++        category.setAllocatedAmount(newCeiling);
++        category.setDescription(blankToNull(request.description()));
++        thresholdNotifier.evaluate(budget, category);
++        return CategoryResponse.from(category);
++    }
++
++    @Transactional
++    public void deleteCategory(UUID budgetId, UUID categoryId, UUID userId) {
++        Budget budget = loadForMember(budgetId, userId);
++        requireEditable(budget);
++        BudgetCategory category = categoryRepository.findByIdAndBudget_Id(categoryId, budgetId)
++                .orElseThrow(() -> new ResourceNotFoundException("Categorie introuvable."));
++        budget.getCategories().remove(category);
++    }
++
++    /* ===================== Disponibilite (appel de l'expense-service) ===================== */
++
++    /**
++     * Montant encore disponible dans la categorie du budget actif du groupe a la date
++     * donnee. Absence de budget ou de categorie : {@code budgetDefined = false}, pas d'erreur.
++     */
++    @Transactional(readOnly = true)
++    public AvailabilityResponse availability(UUID groupId, String categoryName, LocalDate date,
++                                             BigDecimal amount, UUID userId) {
++        groupGateway.requireMember(groupId, userId);
++        LocalDate day = date == null ? LocalDate.now() : date;
++
++        Optional<Budget> budget = budgetRepository.findActiveCovering(groupId, day);
++        if (budget.isEmpty()) {
++            return AvailabilityResponse.undefined(groupId, categoryName);
++        }
++        Optional<BudgetCategory> category = budget.get().getCategories().stream()
++                .filter(c -> c.getCategoryName().equalsIgnoreCase(categoryName.trim()))
++                .findFirst();
++        if (category.isEmpty()) {
++            return AvailabilityResponse.undefined(groupId, categoryName);
++        }
++
++        BudgetCategory c = category.get();
++        BigDecimal available = c.remaining();
++        Boolean within = amount == null ? null : money(amount).compareTo(available) <= 0;
++        return new AvailabilityResponse(groupId, c.getCategoryName(), true, budget.get().getId(),
++                c.getAllocatedAmount(), c.getSpentAmount(), available, within);
++    }
++
++    /* ===================== Helpers ===================== */
++
++    private Budget loadForMember(UUID budgetId, UUID userId) {
++        Budget budget = budgetRepository.findById(budgetId)
++                .orElseThrow(() -> new ResourceNotFoundException("Budget introuvable."));
++        groupGateway.requireMember(budget.getGroupId(), userId);
++        return budget;
++    }
++
++    private BudgetCategory newCategory(CategoryRequest request) {
++        BudgetCategory category = new BudgetCategory();
++        category.setCategoryName(request.categoryName().trim());
++        category.setAllocatedAmount(money(request.allocatedAmount()));
++        category.setSpentAmount(BigDecimal.ZERO.setScale(2));
++        category.setDescription(blankToNull(request.description()));
++        return category;
++    }
++
++    private void requireEditable(Budget budget) {
++        if (budget.getStatus() != BudgetStatus.ACTIVE) {
++            throw new ConflictException(ErrorCode.BUDGET_NOT_EDITABLE,
++                    "Seul un budget ACTIVE peut etre modifie (statut actuel : " + budget.getStatus() + ").");
++        }
++    }
++
++    private void requirePeriod(LocalDate start, LocalDate end) {
++        if (end.isBefore(start)) {
++            throw BadRequestException.invalidPeriod("La date de fin doit etre posterieure ou egale a la date de debut.");
++        }
++    }
++
++    private void requireUniqueName(Budget budget, String name, UUID ignoredCategoryId) {
++        String wanted = name.trim();
++        boolean duplicate = budget.getCategories().stream()
++                .filter(c -> ignoredCategoryId == null || !ignoredCategoryId.equals(c.getId()))
++                .anyMatch(c -> c.getCategoryName().equalsIgnoreCase(wanted));
++        if (duplicate) {
++            throw new ConflictException(ErrorCode.CATEGORY_NAME_DUPLICATE,
++                    "Une categorie nommee '" + wanted + "' existe deja dans ce budget.");
++        }
++    }
++
++    private void requireWithinTotal(BigDecimal total, BigDecimal allocated) {
++        if (allocated.compareTo(total) > 0) {
++            throw new ConflictException(ErrorCode.ALLOCATION_EXCEEDS_TOTAL,
++                    "La somme des plafonds (" + allocated + ") depasse le montant total du budget (" + total + ").");
++        }
++    }
++
++    private ApiException overlap() {
++        return new ConflictException(ErrorCode.BUDGET_PERIOD_OVERLAP,
++                "Ce groupe a deja un budget actif sur tout ou partie de cette periode.");
++    }
++
++    private int thresholdOrDefault(Integer value) {
++        return value != null ? value : properties.getDefaults().getAlertThresholdPercent();
++    }
++
++    private static BigDecimal money(BigDecimal value) {
++        return value.setScale(2, RoundingMode.HALF_UP);
++    }
++
++    private static String blankToNull(String value) {
++        return value == null || value.isBlank() ? null : value.trim();
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/service/GroupGateway.java b/Backend/budget-service/src/main/java/com/splitpay/budget/service/GroupGateway.java
+new file mode 100644
+index 0000000..6a3204a
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/service/GroupGateway.java
+@@ -0,0 +1,64 @@
++package com.splitpay.budget.service;
++
++import com.splitpay.budget.client.UserClient;
++import com.splitpay.budget.client.dto.GroupMemberResponse;
++import com.splitpay.budget.exception.ApiException;
++import com.splitpay.budget.exception.ErrorCode;
++import com.splitpay.budget.exception.ResourceNotFoundException;
++import feign.FeignException;
++import java.util.List;
++import java.util.UUID;
++import lombok.extern.slf4j.Slf4j;
++import org.springframework.beans.factory.annotation.Value;
++import org.springframework.stereotype.Service;
++
++/**
++ * Point d'entree unique vers le user-service (appel synchrone sortant) : verifie
++ * qu'un utilisateur est membre du groupe auquel un budget se rattache.
++ * <p>
++ * La resilience (circuit breaker + retry + fallback) est portee par {@link UserClient}.
++ * Une panne du user-service donne un 503 et non un 403 : "pas membre" et "service
++ * en panne" ne doivent jamais etre confondus.
++ */
++@Service
++@Slf4j
++public class GroupGateway {
++
++    private final UserClient userClient;
++    private final boolean enforcementEnabled;
++
++    public GroupGateway(UserClient userClient,
++                        @Value("${budget.membership.enforcement-enabled:true}") boolean enforcementEnabled) {
++        this.userClient = userClient;
++        this.enforcementEnabled = enforcementEnabled;
++    }
++
++    /**
++     * @throws ApiException 403 {@code NOT_GROUP_MEMBER}, 404 si le groupe est inconnu,
++     *                      503 {@code UPSTREAM_UNAVAILABLE} si user-service est injoignable.
++     */
++    public void requireMember(UUID groupId, UUID userId) {
++        if (!enforcementEnabled) {
++            log.debug("Membership enforcement disabled (dev), skipping the check for group {}", groupId);
++            return;
++        }
++
++        List<GroupMemberResponse> members;
++        try {
++            members = userClient.getGroupMembers(groupId);
++        } catch (FeignException.NotFound ex) {
++            throw new ResourceNotFoundException("Groupe introuvable.");
++        } catch (FeignException.Forbidden ex) {
++            throw new ApiException(ErrorCode.NOT_GROUP_MEMBER, "Vous n'etes pas membre de ce groupe.");
++        }
++
++        if (members == null) {
++            throw new ApiException(ErrorCode.UPSTREAM_UNAVAILABLE,
++                    "L'appartenance au groupe n'a pas pu etre verifiee (user-service indisponible).");
++        }
++        boolean member = members.stream().anyMatch(m -> userId.equals(m.userId()));
++        if (!member) {
++            throw new ApiException(ErrorCode.NOT_GROUP_MEMBER, "Vous n'etes pas membre de ce groupe.");
++        }
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/service/SpendingTrackingService.java b/Backend/budget-service/src/main/java/com/splitpay/budget/service/SpendingTrackingService.java
+new file mode 100644
+index 0000000..20623d4
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/service/SpendingTrackingService.java
+@@ -0,0 +1,62 @@
++package com.splitpay.budget.service;
++
++import com.splitpay.budget.entity.Budget;
++import com.splitpay.budget.entity.BudgetCategory;
++import com.splitpay.budget.repository.BudgetCategoryRepository;
++import com.splitpay.budget.repository.BudgetRepository;
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.time.LocalDate;
++import java.util.Optional;
++import java.util.UUID;
++import lombok.RequiredArgsConstructor;
++import lombok.extern.slf4j.Slf4j;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Met a jour le cumul depense par categorie a partir des evenements de l'expense-service.
++ * Appele par le consommateur RabbitMQ : aucun utilisateur n'est authentifie ici.
++ */
++@Service
++@RequiredArgsConstructor
++@Slf4j
++public class SpendingTrackingService {
++
++    private final BudgetRepository budgetRepository;
++    private final BudgetCategoryRepository categoryRepository;
++    private final ThresholdNotifier thresholdNotifier;
++
++    /** expense.created : ajoute {@code amount} au cumul de la categorie. */
++    @Transactional
++    public void recordExpense(UUID groupId, String categoryName, BigDecimal amount, LocalDate date) {
++        apply(groupId, categoryName, amount, date, +1);
++    }
++
++    /** expense.cancelled : retire {@code amount} du cumul (jamais sous zero). */
++    @Transactional
++    public void reverseExpense(UUID groupId, String categoryName, BigDecimal amount, LocalDate date) {
++        apply(groupId, categoryName, amount, date, -1);
++    }
++
++    private void apply(UUID groupId, String categoryName, BigDecimal amount, LocalDate date, int sign) {
++        Optional<Budget> budget = budgetRepository.findActiveCovering(groupId, date);
++        if (budget.isEmpty()) {
++            log.debug("No active budget for group {} on {}, expense ignored", groupId, date);
++            return;
++        }
++        Optional<BudgetCategory> found = categoryRepository.findForUpdate(budget.get().getId(), categoryName);
++        if (found.isEmpty()) {
++            log.debug("Category '{}' not in budget {}, expense ignored", categoryName, budget.get().getId());
++            return;
++        }
++
++        BudgetCategory category = found.get();
++        BigDecimal delta = amount.setScale(2, RoundingMode.HALF_UP);
++        BigDecimal updated = sign > 0
++                ? category.getSpentAmount().add(delta)
++                : category.getSpentAmount().subtract(delta).max(BigDecimal.ZERO.setScale(2));
++        category.setSpentAmount(updated);
++        thresholdNotifier.evaluate(budget.get(), category);
++    }
++}
+diff --git a/Backend/budget-service/src/main/java/com/splitpay/budget/service/ThresholdNotifier.java b/Backend/budget-service/src/main/java/com/splitpay/budget/service/ThresholdNotifier.java
+new file mode 100644
+index 0000000..0c45cf4
+--- /dev/null
++++ b/Backend/budget-service/src/main/java/com/splitpay/budget/service/ThresholdNotifier.java
+@@ -0,0 +1,52 @@
++package com.splitpay.budget.service;
++
++import com.splitpay.budget.entity.Budget;
++import com.splitpay.budget.entity.BudgetCategory;
++import com.splitpay.budget.messaging.EventPublisher;
++import com.splitpay.budget.messaging.EventTypes;
++import com.splitpay.budget.messaging.payload.BudgetThresholdReachedPayload;
++import java.math.BigDecimal;
++import lombok.RequiredArgsConstructor;
++import org.springframework.stereotype.Component;
++
++/**
++ * Decide quand publier {@code budget.threshold-reached}. L'alerte part une seule
++ * fois lorsque la categorie franchit son seuil ; elle est rearmee si la categorie
++ * repasse sous le seuil (annulation de depense, plafond releve).
++ */
++@Component
++@RequiredArgsConstructor
++public class ThresholdNotifier {
++
++    private final EventPublisher eventPublisher;
++
++    /** A appeler dans une transaction, apres toute modification du depense ou du plafond. */
++    public void evaluate(Budget budget, BudgetCategory category) {
++        boolean reached = isReached(budget, category);
++        if (reached && !category.isThresholdNotified()) {
++            category.setThresholdNotified(true);
++            eventPublisher.publish(EventTypes.BUDGET_THRESHOLD_REACHED, new BudgetThresholdReachedPayload(
++                    budget.getId(),
++                    budget.getGroupId(),
++                    budget.getCreatedBy(),
++                    budget.getName(),
++                    category.getCategoryName(),
++                    category.getAllocatedAmount(),
++                    category.getSpentAmount(),
++                    category.usagePercent(),
++                    budget.getAlertThresholdPercent()));
++        } else if (!reached && category.isThresholdNotified()) {
++            category.setThresholdNotified(false);
++        }
++    }
++
++    private static boolean isReached(Budget budget, BudgetCategory category) {
++        if (category.getAllocatedAmount().signum() <= 0) {
++            return false;
++        }
++        // spent * 100 >= allocated * threshold  (evite toute division)
++        BigDecimal left = category.getSpentAmount().multiply(BigDecimal.valueOf(100));
++        BigDecimal right = category.getAllocatedAmount().multiply(BigDecimal.valueOf(budget.getAlertThresholdPercent()));
++        return left.compareTo(right) >= 0;
++    }
++}
+diff --git a/Backend/budget-service/src/main/resources/application-dev.yml b/Backend/budget-service/src/main/resources/application-dev.yml
+new file mode 100644
+index 0000000..eb0f8e7
+--- /dev/null
++++ b/Backend/budget-service/src/main/resources/application-dev.yml
+@@ -0,0 +1,18 @@
++# Local development profile: Swagger-driven testing without Keycloak, Eureka or user-service.
++# Activate with: SPRING_PROFILES_ACTIVE=dev
++#
++# NOTE: budget-db is published by docker-compose.infra.yml on host port 5449.
++eureka:
++  client:
++    # Overridable so the service can still register when the full stack runs:
++    #   set EUREKA_ENABLED=true before starting the app.
++    enabled: ${EUREKA_ENABLED:false}
++
++budget:
++  membership:
++    # No user-service behind the gateway when running standalone in dev.
++    enforcement-enabled: ${MEMBERSHIP_ENFORCEMENT_ENABLED:false}
++
++logging:
++  level:
++    com.splitpay.budget: DEBUG
+diff --git a/Backend/budget-service/src/main/resources/application-keycloak.yml b/Backend/budget-service/src/main/resources/application-keycloak.yml
+new file mode 100644
+index 0000000..96973e5
+--- /dev/null
++++ b/Backend/budget-service/src/main/resources/application-keycloak.yml
+@@ -0,0 +1,14 @@
++# Local Keycloak-backed auth. The keycloak profile enables Eureka, JWT validation
++# and the real group-membership check against user-service (full flow).
++# Use with: SPRING_PROFILES_ACTIVE=dev,keycloak
++eureka:
++  client:
++    enabled: ${EUREKA_ENABLED:true}
++
++budget:
++  membership:
++    enforcement-enabled: ${MEMBERSHIP_ENFORCEMENT_ENABLED:true}
++
++logging:
++  level:
++    com.splitpay.budget: INFO
+diff --git a/Backend/budget-service/src/main/resources/application.yml b/Backend/budget-service/src/main/resources/application.yml
+new file mode 100644
+index 0000000..138e49c
+--- /dev/null
++++ b/Backend/budget-service/src/main/resources/application.yml
+@@ -0,0 +1,140 @@
++# budget-service - default profile == production behaviour.
++# Every secret comes from the environment; the defaults target the local
++# docker-compose.infra.yml stack so the service runs out of the box.
++server:
++  port: ${SERVER_PORT:8089}
++
++spring:
++  application:
++    name: budget-service
++
++  # budget-db is published by docker-compose.infra.yml on host port 5449.
++  datasource:
++    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5449}/${DB_NAME:budget_db}
++    username: ${DB_USER:splitpay}
++    password: ${DB_PASSWORD:splitpay_dev_password}
++    driver-class-name: org.postgresql.Driver
++
++  # Schema-first: db/init.sql (idempotent) is applied at startup, Hibernate only validates it.
++  sql:
++    init:
++      mode: always
++      schema-locations: classpath:db/init.sql
++
++  jpa:
++    hibernate:
++      ddl-auto: validate
++    open-in-view: false
++    show-sql: false
++    properties:
++      hibernate:
++        dialect: org.hibernate.dialect.PostgreSQLDialect
++
++  rabbitmq:
++    host: ${RABBITMQ_HOST:localhost}
++    port: ${RABBITMQ_PORT:5672}
++    username: ${RABBITMQ_USER:guest}
++    password: ${RABBITMQ_PASSWORD:guest}
++    listener:
++      simple:
++        # A broker outage must not stop the API: the listener just retries later.
++        missing-queues-fatal: false
++        retry:
++          enabled: true
++          initial-interval: 2000ms
++          max-attempts: 3
++
++  security:
++    oauth2:
++      resourceserver:
++        jwt:
++          # jwk-set-uri (unlike issuer-uri) is fetched lazily, so the service
++          # still starts when Keycloak is down.
++          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/splitpay/protocol/openid-connect/certs}
++
++  cloud:
++    openfeign:
++      circuitbreaker:
++        enabled: true
++      client:
++        config:
++          default:
++            connectTimeout: 3000
++            readTimeout: 5000
++
++eureka:
++  client:
++    service-url:
++      defaultZone: ${EUREKA_DEFAULT_ZONE:http://localhost:8761/eureka/}
++    register-with-eureka: true
++    fetch-registry: true
++  instance:
++    prefer-ip-address: true
++    instance-id: ${spring.application.name}:${server.port}
++
++# ===== Resilience4j (appels vers user-service) =====
++resilience4j:
++  circuitbreaker:
++    instances:
++      userService:
++        sliding-window-size: 10
++        minimum-number-of-calls: 5
++        failure-rate-threshold: 50
++        wait-duration-in-open-state: 10s
++        permitted-number-of-calls-in-half-open-state: 3
++        # 403 (pas membre) et 404 (groupe inconnu) sont des reponses metier, pas des pannes
++        ignore-exceptions:
++          - feign.FeignException$Forbidden
++          - feign.FeignException$NotFound
++  retry:
++    instances:
++      userService:
++        max-attempts: 3
++        wait-duration: 500ms
++        ignore-exceptions:
++          - feign.FeignException$Forbidden
++          - feign.FeignException$NotFound
++
++# ===== Configuration metier =====
++budget:
++  membership:
++    # When false the group-membership check is skipped (dev/local testing only).
++    enforcement-enabled: ${MEMBERSHIP_ENFORCEMENT_ENABLED:true}
++  defaults:
++    alert-threshold-percent: 80
++  rabbitmq:
++    exchange: splitpay.events
++    queue: budget.queue
++    # Budget consumes expense.created and expense.cancelled (published by expense-service).
++    routing-keys:
++      - expense.created
++      - expense.cancelled
++    dead-letter-exchange: splitpay.events.dlx
++    dead-letter-queue: budget.queue.dlq
++    dead-letter-routing-key: budget.dead
++  events:
++    # Value written in the "producer" field of every published envelope.
++    producer: budget-service
++
++springdoc:
++  api-docs:
++    path: /v3/api-docs
++  swagger-ui:
++    path: /swagger-ui.html
++    operations-sorter: method
++
++management:
++  health:
++    rabbit:
++      enabled: false
++  endpoints:
++    web:
++      exposure:
++        include: health,info
++  endpoint:
++    health:
++      show-details: always
++
++logging:
++  level:
++    com.splitpay.budget: INFO
+diff --git a/Backend/budget-service/src/main/resources/db/init.sql b/Backend/budget-service/src/main/resources/db/init.sql
+new file mode 100644
+index 0000000..81b0056
+--- /dev/null
++++ b/Backend/budget-service/src/main/resources/db/init.sql
+@@ -0,0 +1,55 @@
++-- Schema cible pour budget-service (PostgreSQL, base budget_db)
++-- Deux entites : Budget et BudgetCategory (relation 1-N).
++-- group_id et created_by sont des references externes (user-service) : pas de FK.
++-- Le script est idempotent (IF NOT EXISTS) : il est rejoue a chaque demarrage.
++
++CREATE TABLE IF NOT EXISTS budgets (
++    id                      UUID           NOT NULL,
++    group_id                UUID           NOT NULL, -- reference externe (groupe, user-service)
++    created_by              UUID           NOT NULL, -- reference externe (utilisateur, claim JWT)
++    name                    VARCHAR(100)   NOT NULL,
++    total_amount            NUMERIC(19, 2) NOT NULL,
++    start_date              DATE           NOT NULL,
++    end_date                DATE           NOT NULL,
++    status                  VARCHAR(20)    NOT NULL DEFAULT 'ACTIVE',
++    alert_threshold_percent INTEGER        NOT NULL DEFAULT 80,
++    created_at              TIMESTAMPTZ    NOT NULL DEFAULT now(),
++
++    CONSTRAINT pk_budgets PRIMARY KEY (id),
++    CONSTRAINT ck_budgets_total_amount CHECK (total_amount > 0),
++    CONSTRAINT ck_budgets_period CHECK (end_date >= start_date),
++    CONSTRAINT ck_budgets_status CHECK (status IN ('ACTIVE', 'CLOSED', 'CANCELLED')),
++    CONSTRAINT ck_budgets_threshold CHECK (alert_threshold_percent BETWEEN 1 AND 100)
++);
++
++CREATE INDEX IF NOT EXISTS idx_budgets_group_status
++    ON budgets (group_id, status);
++
++CREATE TABLE IF NOT EXISTS budget_categories (
++    id                 UUID           NOT NULL,
++    budget_id          UUID           NOT NULL,
++    category_name      VARCHAR(100)   NOT NULL,
++    allocated_amount   NUMERIC(19, 2) NOT NULL,
++    spent_amount       NUMERIC(19, 2) NOT NULL DEFAULT 0, -- cumul tenu a jour par expense.created / expense.cancelled
++    description        VARCHAR(255),
++    threshold_notified BOOLEAN        NOT NULL DEFAULT FALSE,
++
++    CONSTRAINT pk_budget_categories PRIMARY KEY (id),
++    CONSTRAINT fk_budget_categories_budget
++        FOREIGN KEY (budget_id) REFERENCES budgets (id) ON DELETE CASCADE,
++    CONSTRAINT ck_budget_categories_allocated CHECK (allocated_amount > 0),
++    CONSTRAINT ck_budget_categories_spent CHECK (spent_amount >= 0)
++);
++
++-- Un nom de categorie par budget (casse ignoree).
++CREATE UNIQUE INDEX IF NOT EXISTS uk_budget_categories_name
++    ON budget_categories (budget_id, LOWER(category_name));
++
++-- Idempotence des evenements RabbitMQ consommes (expense.created / expense.cancelled) :
++-- un event_id deja present est ignore, ce qui rend les redeliveries inoffensives.
++CREATE TABLE IF NOT EXISTS processed_events (
++    event_id     UUID        NOT NULL,
++    processed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
++
++    CONSTRAINT pk_processed_events PRIMARY KEY (event_id)
++);
+diff --git a/Backend/notification-service/app/consumer.py b/Backend/notification-service/app/consumer.py
+index 2cad8ce..4c58438 100644
+--- a/Backend/notification-service/app/consumer.py
++++ b/Backend/notification-service/app/consumer.py
+@@ -18,7 +18,7 @@ from .events import handle_event
+ 
+ logger = logging.getLogger("notification-service.consumer")
+ 
+-ROUTING_KEYS = ("user.registered", "group.created", "goal.created")
++ROUTING_KEYS = ("user.registered", "group.created", "goal.created", "budget.threshold-reached")
+ 
+ 
+ class EventConsumer:
+diff --git a/Backend/notification-service/app/events.py b/Backend/notification-service/app/events.py
+index e32c162..3efd930 100644
+--- a/Backend/notification-service/app/events.py
++++ b/Backend/notification-service/app/events.py
+@@ -19,6 +19,7 @@ logger = logging.getLogger("notification-service.events")
+ USER_SIGNUP = "USER_SIGNUP"
+ HOUSEHOLD_CREATED = "HOUSEHOLD_CREATED"
+ GOAL_CREATED = "GOAL_CREATED"
++BUDGET_THRESHOLD_REACHED = "BUDGET_THRESHOLD_REACHED"
+ 
+ 
+ def _save(db: Session, user_id: str, type_: str, title: str, body: str,
+@@ -113,10 +114,37 @@ def handle_goal_created(db: Session, data: dict) -> Optional[Notification]:
+     })
+ 
+ 
++def handle_budget_threshold_reached(db: Session, data: dict) -> Optional[Notification]:
++    """budget.threshold-reached (budget-service): alert the budget creator."""
++    user_id = data.get("userId")
++    if not user_id:
++        logger.warning("budget.threshold-reached without a userId, ignoring")
++        return None
++    category = data.get("categoryName") or "a category"
++    budget_name = data.get("budgetName") or "your budget"
++    usage = data.get("usagePercent")
++    spent = data.get("spentAmount")
++    allocated = data.get("allocatedAmount")
++    title = "Budget threshold reached"
++    body = f"\"{category}\" in \"{budget_name}\" reached its alert threshold"
++    if usage is not None:
++        body += f" ({usage}% of the ceiling"
++        body += f": {spent} / {allocated})." if spent is not None and allocated is not None else ")."
++    else:
++        body += "."
++    return _save(db, str(user_id), BUDGET_THRESHOLD_REACHED, title, body, {
++        "budgetId": str(data.get("budgetId")),
++        "groupId": str(data.get("groupId")),
++        "categoryName": data.get("categoryName"),
++        "usagePercent": str(usage) if usage is not None else None,
++    })
++
++
+ HANDLERS = {
+     "user.registered": handle_user_registered,
+     "group.created": handle_group_created,
+     "goal.created": handle_goal_created,
++    "budget.threshold-reached": handle_budget_threshold_reached,
+ }
+ 
+ 
+diff --git a/Backend/notification-service/app/schemas.py b/Backend/notification-service/app/schemas.py
+index 71abf70..342c34e 100644
+--- a/Backend/notification-service/app/schemas.py
++++ b/Backend/notification-service/app/schemas.py
+@@ -13,11 +13,13 @@ _EMOJI_BY_TYPE = {
+     "USER_SIGNUP": "🆕",
+     "HOUSEHOLD_CREATED": "🏡",
+     "GOAL_CREATED": "🎯",
++    "BUDGET_THRESHOLD_REACHED": "⚠️",
+ }
+ _TONE_BY_TYPE = {
+     "USER_SIGNUP": "violet",
+     "HOUSEHOLD_CREATED": "green",
+     "GOAL_CREATED": "amber",
++    "BUDGET_THRESHOLD_REACHED": "amber",
+ }
+ _DEFAULT_EMOJI = "🔔"
+ _DEFAULT_TONE = "neutral"
+diff --git a/Documentation/Dossier_Technique.md b/Documentation/Dossier_Technique.md
+index 9613fe6..5f36c66 100644
+--- a/Documentation/Dossier_Technique.md
++++ b/Documentation/Dossier_Technique.md
+@@ -196,6 +196,7 @@ Les consommateurs sont **idempotents** : un `eventId` déjà traité est ignoré
+ | `roundup.saved` | savings | userId, amount | – |
+ | `goal.reached` | savings | userId, goalId | notification |
+ | `fraud.alert-raised` | fraud | alertId, userId, walletId, score | wallet (gel), notification |
++| `budget.threshold-reached` | budget | budgetId, groupId, userId, categoryName, allocatedAmount, spentAmount, usagePercent | notification |
+ 
+ ![Événements](Diagrams/img/04_evenements_rabbitmq.png)
+ 
+@@ -209,6 +210,7 @@ Les consommateurs sont **idempotents** : un `eventId` déjà traité est ignoré
+ | M5 recurring | → expense (`POST /expenses`) | `recurring.triggered`, `recurring.failed` | `expense.created` |
+ | M6 savings | → wallet (`transfers`) | `roundup.saved`, `goal.reached` | `wallet.debited` |
+ | M5 + M6 fraud | → account (`users/{id}`) | `fraud.alert-raised` | `wallet.debited`, `wallet.credited`, `debt.settled` |
++| Budget | → account (`groups/{id}/members`) ; ← expense (`budgets/availability`) | `budget.threshold-reached` | `expense.created`, `expense.cancelled` |
+ | Équipe notification | → account (`contact`) | – | 11 routing keys (cf. tableau) |
+ 
+ ### 5.5 Scénarios illustrés
+@@ -266,6 +268,7 @@ Pour l'arrondi : le transfert `ROUNDUP` porte l'identifiant de l'événement sou
+ | `/api/savings/**` | `lb://SAVINGS-SERVICE` |
+ | `/api/fraud/**` | `lb://FRAUD-SERVICE` |
+ | `/api/notifications/**` | `lb://NOTIFICATION-SERVICE` |
++| `/api/budgets/**` | `lb://BUDGET-SERVICE` |
+ 
+ Les transferts `/api/wallets/transfers` ne sont **pas** routés par la Gateway vers l'extérieur : ils servent aux appels internes entre services.
+ 
+diff --git a/GETTING_STARTED.md b/GETTING_STARTED.md
+index 94a0a63..1eb305b 100644
+--- a/GETTING_STARTED.md
++++ b/GETTING_STARTED.md
+@@ -58,6 +58,7 @@ docker compose -f docker-compose.infra.yml ps
+ | account-db | 5441 | PostgreSQL account-service |
+ | savings-db | 5446 | PostgreSQL savings-service |
+ | notification-db | 5448 | PostgreSQL notification-service |
++| budget-db | 5449 | PostgreSQL budget-service |
+ | wallet-db / settlement-db / recurring-db / fraud-db | 5442 / 5444 / 5445 / 5447 | Bases des autres MS |
+ | expense-db (MongoDB) | 27017 | Base expense-service |
+ | redis | 6379 | fraud-service |
+diff --git a/README.md b/README.md
+index 35e7492..a5c701b 100644
+--- a/README.md
++++ b/README.md
+@@ -41,6 +41,7 @@ Encadrant : *à compléter* (ajouté comme collaborateur)
+ | savings-service | Spring Boot + PostgreSQL | 8086 |
+ | **fraud-service** *(avancé)* | Spring Boot + PostgreSQL + **Redis** + SSE | 8087 |
+ | notification-service *(commun)* | Spring Boot + PostgreSQL | 8088 |
++| budget-service | Spring Boot + PostgreSQL | 8089 |
+ 
+ **Communications :** REST / OpenFeign (synchrone) · RabbitMQ (asynchrone) · SSE (alertes en direct vers l'admin). **Une base par microservice, aucune base partagée.** Cohérence : saga orchestrée + clés d'idempotence.
+ 
+diff --git a/docker-compose.infra.yml b/docker-compose.infra.yml
+index 0263c59..1e150c1 100644
+--- a/docker-compose.infra.yml
++++ b/docker-compose.infra.yml
+@@ -45,6 +45,11 @@ services:
+     environment: { <<: *pgenv, POSTGRES_DB: notification_db }
+     ports: ["5448:5432"]
+     volumes: [notification_data:/var/lib/postgresql/data]
++  budget-db:
++    <<: *pg
++    environment: { <<: *pgenv, POSTGRES_DB: budget_db }
++    ports: ["5449:5432"]
++    volumes: [budget_data:/var/lib/postgresql/data]
+   keycloak-db:
+     <<: *pg
+     environment: { <<: *pgenv, POSTGRES_DB: keycloak_db }
+@@ -93,4 +98,5 @@ volumes:
+   savings_data:
+   fraud_data:
+   notification_data:
++  budget_data:
+   keycloak_data:

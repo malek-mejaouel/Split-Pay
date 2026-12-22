@@ -18,8 +18,7 @@ from .events import handle_event
 
 logger = logging.getLogger("notification-service.consumer")
 
-ROUTING_KEYS = ("user.registered", "group.created", "goal.created")
-
+ROUTING_KEYS = ("user.registered", "group.created", "goal.created", "budget.threshold-reached")
 
 class EventConsumer:
     """Lifecycle wrapper around an aio-pika connection + queue consumer."""

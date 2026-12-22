@@ -72,7 +72,7 @@ export class AppShellComponent {
   protected readonly overview: readonly NavItem[] = [
     { path: '/dashboard', label: 'Home', icon: 'home' },
     { path: '/households', label: 'Households', icon: 'users' },
-    { path: '/wallet', label: 'Wallet', icon: 'wallet' },
+    { path: '/budgets', label: 'Budgets', icon: 'wallet' },   
     { path: '/recurring', label: 'Recurring', icon: 'repeat' },
     { path: '/savings', label: 'Savings', icon: 'target' },
   ];
@@ -86,7 +86,7 @@ export class AppShellComponent {
   protected readonly bottomNav: readonly NavItem[] = [
     { path: '/dashboard', label: 'Home', icon: 'home' },
     { path: '/households', label: 'Households', icon: 'users' },
-    { path: '/wallet', label: 'Wallet', icon: 'wallet' },
+    { path: '/budgets', label: 'Budgets', icon: 'wallet' },   // ✅
     { path: '/savings', label: 'Save', icon: 'target' },
     { path: '/profile', label: 'More', icon: 'settings' },
   ];

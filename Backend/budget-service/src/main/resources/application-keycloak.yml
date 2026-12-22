@@ -1,0 +1,14 @@
+# Local Keycloak-backed auth. The keycloak profile enables Eureka, JWT validation
+# and the real group-membership check against user-service (full flow).
+# Use with: SPRING_PROFILES_ACTIVE=dev,keycloak
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:true}
+
+budget:
+  membership:
+    enforcement-enabled: ${MEMBERSHIP_ENFORCEMENT_ENABLED:true}
+
+logging:
+  level:
+    com.splitpay.budget: INFO

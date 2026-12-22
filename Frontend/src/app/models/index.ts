@@ -2,7 +2,7 @@ export * from './user.model';
 export * from './group.model';
 export * from './expense.model';
 export * from './settlement.model';
-export * from './wallet.model';
+export * from './budget.model';
 export * from './recurring.model';
 export * from './savings.model';
 export * from './notification.model';

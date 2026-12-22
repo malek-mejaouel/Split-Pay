@@ -19,6 +19,7 @@ logger = logging.getLogger("notification-service.events")
 USER_SIGNUP = "USER_SIGNUP"
 HOUSEHOLD_CREATED = "HOUSEHOLD_CREATED"
 GOAL_CREATED = "GOAL_CREATED"
+BUDGET_THRESHOLD_REACHED = "BUDGET_THRESHOLD_REACHED"
 
 
 def _save(db: Session, user_id: str, type_: str, title: str, body: str,
@@ -113,10 +114,30 @@ def handle_goal_created(db: Session, data: dict) -> Optional[Notification]:
     })
 
 
+def handle_budget_threshold_reached(db: Session, data: dict) -> Optional[Notification]:
+    """budget.threshold-reached (budget-service): alert the budget creator."""
+    user_id = data.get("userId")
+    if not user_id:
+        logger.warning("budget.threshold-reached without a userId, ignoring")
+        return None
+    category = data.get("categoryName") or "a category"
+    budget_name = data.get("budgetName") or "your budget"
+    usage = data.get("usagePercent")
+    title = "Budget threshold reached"
+    body = f'"{category}" in "{budget_name}" reached its alert threshold'
+    body += f" ({usage}% of the ceiling)." if usage is not None else "."
+    return _save(db, str(user_id), BUDGET_THRESHOLD_REACHED, title, body, {
+        "budgetId": str(data.get("budgetId")),
+        "groupId": str(data.get("groupId")),
+        "categoryName": data.get("categoryName"),
+    })
+
+
 HANDLERS = {
     "user.registered": handle_user_registered,
     "group.created": handle_group_created,
     "goal.created": handle_goal_created,
+    "budget.threshold-reached": handle_budget_threshold_reached,
 }
 
 

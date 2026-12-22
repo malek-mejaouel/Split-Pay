@@ -45,6 +45,11 @@ services:
     environment: { <<: *pgenv, POSTGRES_DB: notification_db }
     ports: ["5448:5432"]
     volumes: [notification_data:/var/lib/postgresql/data]
+  budget-db:
+    <<: *pg
+    environment: { <<: *pgenv, POSTGRES_DB: budget_db }
+    ports: ["5449:5432"]
+    volumes: [budget_data:/var/lib/postgresql/data]
   keycloak-db:
     <<: *pg
     environment: { <<: *pgenv, POSTGRES_DB: keycloak_db }
@@ -93,4 +98,5 @@ volumes:
   savings_data:
   fraud_data:
   notification_data:
+  budget_data:
   keycloak_data:
