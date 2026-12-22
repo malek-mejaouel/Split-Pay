@@ -168,15 +168,15 @@ export class DebtsPage {
     });
 
     if (groupId) {
-      forkJoin({ balance: this.api.balance(groupId), plan: this.api.simplification(groupId) }).subscribe({
-        next: ({ balance, plan }) => {
-          this.balance.set(balance);
-          this.simplification.set(plan);
-        },
-        error: () => {
-          this.balance.set(null);
-          this.simplification.set(null);
-        },
+      // Loaded separately: simplification answers 403 while you have no debt in the household,
+      // which must not hide your balance.
+      this.api.balance(groupId).subscribe({
+        next: (balance) => this.balance.set(balance),
+        error: () => this.balance.set(null),
+      });
+      this.api.simplification(groupId).subscribe({
+        next: (plan) => this.simplification.set(plan),
+        error: () => this.simplification.set(null),
       });
     } else {
       this.balance.set(null);

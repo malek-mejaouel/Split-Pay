@@ -196,7 +196,7 @@
         <div class="form-grid">
           <label>
             Amount
-            <input appInput type="number" min="0.001" step="0.001" formControlName="amount" />
+            <input appInput class="debts-input" type="number" inputmode="decimal" min="0.001" step="0.001" formControlName="amount" placeholder="0.000" />
           </label>
           <label>
             Pay with
@@ -219,11 +219,11 @@
         <div class="form-grid">
           <label>
             Due date
-            <input appInput type="date" formControlName="dueDate" />
+            <input appInput class="debts-input" type="date" formControlName="dueDate" />
           </label>
           <label>
             Description
-            <input appInput type="text" formControlName="description" />
+            <input appInput class="debts-input" type="text" formControlName="description" placeholder="What is it for?" />
           </label>
         </div>
         <div class="modal-footer contrib-form-actions">
@@ -312,17 +312,18 @@
         <div class="form-grid">
           <label>
             Amount (TND)
-            <input appInput type="number" min="0.001" step="0.001" formControlName="amount" />
+            <input appInput class="debts-input" type="number" inputmode="decimal" min="0.001" step="0.001" formControlName="amount" placeholder="0.000" />
           </label>
           <label>
             Due date
-            <input appInput type="date" formControlName="dueDate" />
+            <input appInput class="debts-input" type="date" formControlName="dueDate" />
+            <span class="debts-field-hint">Optional, 30 days if left empty</span>
           </label>
         </div>
 
         <label>
           Description
-          <input appInput type="text" formControlName="description" placeholder="Taxi, concert tickets…" />
+          <input appInput class="debts-input" type="text" formControlName="description" placeholder="Taxi, concert tickets…" />
         </label>
 
         @if (createError(); as message) {
