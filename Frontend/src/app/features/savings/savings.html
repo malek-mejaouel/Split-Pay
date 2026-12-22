@@ -257,7 +257,9 @@
               type="number"
               min="1"
               step="0.01"
+              inputmode="decimal"
               formControlName="targetAmount"
+              placeholder="500.00"
               [invalid]="invalid('targetAmount')"
             />
             @if (invalid('targetAmount')) {
@@ -344,7 +346,7 @@
       <div class="form-grid">
         <label>
           Amount
-          <input appInput type="number" min="0.01" step="0.01" formControlName="amount" />
+          <input appInput type="number" inputmode="decimal" min="0.01" step="0.01" formControlName="amount" placeholder="0.00" />
         </label>
         <label>
           Date

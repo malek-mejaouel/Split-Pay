@@ -41,7 +41,23 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   if (environment.liveUserService && identity !== null) {
     return next(
       request.clone({ setHeaders: { 'X-Dev-User': devHeaderValue(request.url, identity, storage) } }),
-    ).pipe(catchError((error: unknown) => handleUnauthorized(error, router, storage)));
+    ).pipe(
+      catchError((error: unknown) => {
+        // The dev header has no expiry, so a 401 from another service means that service is not
+        // running with its "dev" profile, not that the session ended. Signing out there would loop:
+        // sign-in -> returnUrl -> 401 -> sign-in. Only account-service decides the session is gone.
+        if (!targetsAccountService(request.url)) {
+          if (error instanceof HttpErrorResponse && error.status === 401) {
+            console.warn(
+              `[auth] ${request.url} refused the X-Dev-User header (401). `
+                + 'Start that service with SPRING_PROFILES_ACTIVE=dev.',
+            );
+          }
+          return throwError(() => error);
+        }
+        return handleUnauthorized(error, router, storage);
+      }),
+    );
   }
 
   const token = storage.token();
@@ -55,7 +71,20 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
       return next(request);
     }
     return next(request.clone({ setHeaders: { Authorization: `Bearer ${currentToken}` } })).pipe(
-      catchError((error: unknown) => handleUnauthorized(error, router, storage)),
+      catchError((error: unknown) => {
+        // A token that has not expired yet but is refused by one service (savings, settlement…)
+        // points at that service, not at the session. Signing out there would loop:
+        // sign-in -> returnUrl -> 401 -> sign-in. Account-service still ends the session.
+        const expiry = storage.tokenExpiresAt();
+        const tokenStillValid = expiry !== null && expiry > Date.now();
+        if (tokenStillValid && !targetsAccountService(request.url)) {
+          if (error instanceof HttpErrorResponse && error.status === 401) {
+            console.warn(`[auth] ${request.url} refused a valid session token (401).`);
+          }
+          return throwError(() => error);
+        }
+        return handleUnauthorized(error, router, storage);
+      }),
     );
   };
 
@@ -134,9 +163,7 @@ function refreshBackendSession(storage: TokenStorageService): Promise<void> {
  * stored with the profile, falling back to the identity when it is unknown.
  */
 function devHeaderValue(url: string, identity: string, storage: TokenStorageService): string {
-  const accountServicePrefixes = [API_PREFIX.accounts, API_PREFIX.groups, API_PREFIX.kyc]
-    .map((prefix) => `${environment.apiUrl}${prefix}`);
-  if (accountServicePrefixes.some((prefix) => url.startsWith(prefix))) {
+  if (targetsAccountService(url)) {
     return identity;
   }
   // Savings resolves admin identities to both their UUID and ROLE_ADMIN.
@@ -146,6 +173,12 @@ function devHeaderValue(url: string, identity: string, storage: TokenStorageServ
     return identity;
   }
   return storage.user()?.id ?? identity;
+}
+
+/** `true` for calls served by account-service (users, groups, KYC, auth). */
+function targetsAccountService(url: string): boolean {
+  return [API_PREFIX.accounts, API_PREFIX.groups, API_PREFIX.kyc, API_PREFIX.auth]
+    .some((prefix) => url.startsWith(`${environment.apiUrl}${prefix}`));
 }
 
 /** Clears the session and bounces to sign-in on a 401. */

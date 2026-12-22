@@ -2278,3 +2278,100 @@
     flex-direction: column;
   }
 }
+/* ------------------------------------------------------------- debts (settlement) */
+/* Same table pattern as the savings CRUD. */
+.debts-toolbar { @extend .savings-toolbar; }
+.debts-field { @extend .savings-field; }
+.debts-panel { @extend .savings-panel; margin-bottom: 18px; }
+.debts-panel-head { @extend .savings-panel-head; }
+.debts-list { @extend .savings-list; }
+.debts-list-head { @extend .savings-list-head; }
+.debts-row { @extend .savings-row; }
+.debts-col-actions { @extend .savings-col-actions; }
+.debts-progress { @extend .savings-progress; }
+.debts-due { @extend .savings-deadline; }
+.debts-actions { @extend .savings-actions; }
+.debts-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.debts-who > div {
+  @extend .savings-goal;
+}
+.debts-muted {
+  color: var(--muted);
+  font-size: 9px;
+}
+.debts-select {
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 10px;
+  width: 100%;
+}
+
+/* Text, number and date fields of the modal forms (debts, savings…): same look as .debts-select. */
+:is(.debts-input, .expense-form .input) {
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  width: 100%;
+  min-width: 0;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+:is(.debts-input, .expense-form .input)::placeholder {
+  color: var(--muted);
+  font-weight: 500;
+}
+:is(.debts-input, .expense-form .input):focus,
+.debts-select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+  outline: none;
+}
+:is(.debts-input, .expense-form .input).input-error {
+  border-color: var(--coral);
+}
+/* Native date picker: dark calendar icon and popup in dark mode. */
+:is(.debts-input, .expense-form .input)[type='date'] {
+  color-scheme: light;
+  cursor: pointer;
+}
+:root[data-theme='dark'] :is(.debts-input, .expense-form .input)[type='date'] {
+  color-scheme: dark;
+}
+:is(.debts-input, .expense-form .input)[type='date']::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.7;
+}
+:is(.debts-input, .expense-form .input)[type='number']::-webkit-inner-spin-button,
+:is(.debts-input, .expense-form .input)[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+:is(.debts-input, .expense-form .input)[type='number'] {
+  -moz-appearance: textfield;
+}
+.debts-field-hint {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 500;
+}
+/* Field validation messages sit under their field, left-aligned. */
+.expense-form label .validation {
+  text-align: left;
+  margin-top: 0;
+  font-weight: 600;
+}
