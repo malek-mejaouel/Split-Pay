@@ -53,6 +53,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET).permitAll()
                         .requestMatchers("/internal/**", "/error").permitAll()
+                        .requestMatchers("/api/settlements/admin/**").hasRole("ADMIN")
                         .anyRequest().hasAnyRole("STUDENT", "ADMIN"))
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter())))
                 .build();
@@ -67,6 +68,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET).permitAll()
                         .requestMatchers("/internal/**", "/error").permitAll()
+                        .requestMatchers("/api/settlements/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 // after SecurityContextHolderFilter so the context is not wiped afterwards
                 .addFilterAfter(new DevUserFilter(), SecurityContextHolderFilter.class)

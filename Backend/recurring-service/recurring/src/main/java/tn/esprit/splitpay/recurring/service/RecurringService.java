@@ -79,7 +79,11 @@ public class RecurringService {
     public RecurringResponse update(UUID id, RecurringRequest request, UUID userId) {
         RecurringExpense recurring = findRecurring(id);
         ensureOwner(recurring, userId);
-        validateRecurrenceInput(request, id);
+        return applyUpdate(recurring, request);
+    }
+
+    private RecurringResponse applyUpdate(RecurringExpense recurring, RecurringRequest request) {
+        validateRecurrenceInput(request, recurring.getId());
         recurringMapper.updateEntity(recurring, request);
         return recurringMapper.toResponse(recurringExpenseRepository.save(recurring));
     }
@@ -88,6 +92,10 @@ public class RecurringService {
     public RecurringResponse setActive(UUID id, boolean active, UUID userId) {
         RecurringExpense recurring = findRecurring(id);
         ensureOwner(recurring, userId);
+        return applyActive(recurring, active);
+    }
+
+    private RecurringResponse applyActive(RecurringExpense recurring, boolean active) {
         recurring.setActive(active);
         return recurringMapper.toResponse(recurringExpenseRepository.save(recurring));
     }
@@ -98,11 +106,37 @@ public class RecurringService {
      */
     @Transactional
     public void delete(UUID id, UUID userId) {
-        RecurringExpense recurring = recurringExpenseRepository.findByIdForUpdate(id)
-                .orElseThrow(RecurringNotFoundException::new);
+        RecurringExpense recurring = findRecurringForUpdate(id);
         ensureOwner(recurring, userId);
-        occurrenceRepository.deleteAllByRecurringExpenseId(id);
+        deleteWithOccurrences(recurring);
+    }
+
+    private void deleteWithOccurrences(RecurringExpense recurring) {
+        occurrenceRepository.deleteAllByRecurringExpenseId(recurring.getId());
         recurringExpenseRepository.delete(recurring);
+    }
+
+    // Administration : pas de contrôle du payeur, /api/recurring/admin/** étant réservé à ROLE_ADMIN
+    // par SecurityConfig. Les règles de validation restent les mêmes.
+
+    @Transactional(readOnly = true)
+    public Page<RecurringResponse> getAllAsAdmin(Pageable pageable) {
+        return recurringExpenseRepository.findAll(pageable).map(recurringMapper::toResponse);
+    }
+
+    @Transactional
+    public RecurringResponse updateAsAdmin(UUID id, RecurringRequest request) {
+        return applyUpdate(findRecurring(id), request);
+    }
+
+    @Transactional
+    public RecurringResponse setActiveAsAdmin(UUID id, boolean active) {
+        return applyActive(findRecurring(id), active);
+    }
+
+    @Transactional
+    public void deleteAsAdmin(UUID id) {
+        deleteWithOccurrences(findRecurringForUpdate(id));
     }
 
     private void validateRecurrenceInput(RecurringRequest request, UUID excludedId) {
@@ -138,6 +172,10 @@ public class RecurringService {
 
     private RecurringExpense findRecurring(UUID id) {
         return recurringExpenseRepository.findById(id).orElseThrow(RecurringNotFoundException::new);
+    }
+
+    private RecurringExpense findRecurringForUpdate(UUID id) {
+        return recurringExpenseRepository.findByIdForUpdate(id).orElseThrow(RecurringNotFoundException::new);
     }
 
     private void ensureOwner(RecurringExpense recurring, UUID userId) {
