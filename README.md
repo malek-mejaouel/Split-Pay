@@ -35,7 +35,7 @@ Encadrant : *à compléter* (ajouté comme collaborateur)
 | RabbitMQ | Événements (`splitpay.events`) | 5672 / 15672 |
 | account-service | Spring Boot + PostgreSQL | 8081 |
 | wallet-service | Spring Boot + PostgreSQL | 8082 |
-| expense-service | Spring Boot + **MongoDB** | 8083 |
+| expense-service | Spring Boot + MySQL | 8083 |
 | settlement-service | Spring Boot + PostgreSQL | 8084 |
 | recurring-service | Spring Boot + **MySQL** | 8085 |
 | savings-service | Spring Boot + PostgreSQL | 8086 |

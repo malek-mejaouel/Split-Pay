@@ -1,0 +1,142 @@
+### Requetes pour le client HTTP d'IntelliJ (Expense Service direct, port 8083)
+### Lancer dans l'ordre : 1 -> 2 -> 3 -> 4
+### Service seul (sans user-service) : demarrer avec VERIFY_MEMBERS=false
+
+@group = aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+@alice = 11111111-1111-1111-1111-111111111111
+@bob = 22222222-2222-2222-2222-222222222222
+@chloe = 33333333-3333-3333-3333-333333333333
+@admin = 44444444-4444-4444-4444-444444444444
+
+### 1. Creer une depense de 120 DT, repartition egalitaire
+POST http://localhost:8083/api/expenses
+Content-Type: application/json
+
+{
+  "groupId": "{{group}}",
+  "payerId": "{{alice}}",
+  "title": "Courses de la semaine",
+  "description": "Supermarche",
+  "amount": 120.00,
+  "category": "Alimentation",
+  "expenseDate": "2026-12-10",
+  "splitType": "EQUAL"
+}
+
+> {% client.global.set("expenseId", response.body.id); %}
+
+### 2. Generer la repartition (action explicite) : 4 membres -> 30 DT chacun
+POST http://localhost:8083/api/expenses/{{expenseId}}/split
+Content-Type: application/json
+
+{
+  "participants": [
+    { "memberId": "{{alice}}" },
+    { "memberId": "{{bob}}" },
+    { "memberId": "{{chloe}}" },
+    { "memberId": "{{admin}}" }
+  ]
+}
+
+### 3. Consulter la depense avec ses parts
+GET http://localhost:8083/api/expenses/{{expenseId}}
+
+### 4. Valider la repartition -> publie ExpenseSplitConfirmed
+POST http://localhost:8083/api/expenses/{{expenseId}}/confirm
+
+### ---------------- Autres methodes de repartition ----------------
+
+### Creer une depense en pourcentage
+POST http://localhost:8083/api/expenses
+Content-Type: application/json
+
+{
+  "groupId": "{{group}}", "payerId": "{{alice}}", "title": "Loyer", "amount": 120.00,
+  "category": "Logement", "expenseDate": "2026-12-01", "splitType": "PERCENTAGE"
+}
+
+> {% client.global.set("pctId", response.body.id); %}
+
+### 50 % / 25 % / 15 % / 10 %  ->  60 / 30 / 18 / 12
+POST http://localhost:8083/api/expenses/{{pctId}}/split
+Content-Type: application/json
+
+{
+  "participants": [
+    { "memberId": "{{alice}}", "percentage": 50 },
+    { "memberId": "{{bob}}", "percentage": 25 },
+    { "memberId": "{{chloe}}", "percentage": 15 },
+    { "memberId": "{{admin}}", "percentage": 10 }
+  ]
+}
+
+### Creer une depense personnalisee (EXACT)
+POST http://localhost:8083/api/expenses
+Content-Type: application/json
+
+{
+  "groupId": "{{group}}", "payerId": "{{bob}}", "title": "Restaurant", "amount": 90.00,
+  "category": "Sorties", "expenseDate": "2026-12-12", "splitType": "EXACT"
+}
+
+> {% client.global.set("exactId", response.body.id); %}
+
+### Chaque membre definit son montant (total = 90)
+POST http://localhost:8083/api/expenses/{{exactId}}/split
+Content-Type: application/json
+
+{
+  "participants": [
+    { "memberId": "{{alice}}", "amount": 50.00 },
+    { "memberId": "{{bob}}", "amount": 25.50 },
+    { "memberId": "{{chloe}}", "amount": 14.50 }
+  ]
+}
+
+### ---------------- CRUD des parts ----------------
+
+### Ajouter un membre a la main
+POST http://localhost:8083/api/expenses/{{exactId}}/shares
+Content-Type: application/json
+
+{ "memberId": "{{admin}}", "amountDue": 10.00, "description": "Invite" }
+
+### Lister les parts
+GET http://localhost:8083/api/expenses/{{exactId}}/shares
+
+### Changer la methode de repartition (supprime les parts existantes)
+PUT http://localhost:8083/api/expenses/{{exactId}}/split-type
+Content-Type: application/json
+
+{ "splitType": "EQUAL" }
+
+### ---------------- Historique et statistiques ----------------
+
+### Historique du groupe 1 (filtres optionnels : category, status, from, to)
+GET http://localhost:8083/api/expenses?groupId={{group}}
+
+GET http://localhost:8083/api/expenses?groupId={{group}}&status=CONFIRMED&category=Alimentation
+
+### Statistiques
+GET http://localhost:8083/api/expenses/stats/summary?groupId={{group}}
+
+GET http://localhost:8083/api/expenses/stats/by-category?groupId={{group}}
+
+GET http://localhost:8083/api/expenses/stats/monthly?groupId={{group}}
+
+### ---------------- Cas d'erreur attendus ----------------
+
+### 422 : pourcentages != 100
+POST http://localhost:8083/api/expenses/{{pctId}}/split
+Content-Type: application/json
+
+{ "participants": [ { "memberId": "{{alice}}", "percentage": 50 }, { "memberId": "{{bob}}", "percentage": 40 } ] }
+
+### 409 : modifier une depense deja confirmee
+PUT http://localhost:8083/api/expenses/{{expenseId}}
+Content-Type: application/json
+
+{
+  "groupId": "{{group}}", "payerId": "{{alice}}", "title": "Test", "amount": 10.00,
+  "category": "Test", "expenseDate": "2026-12-10", "splitType": "EQUAL"
+}

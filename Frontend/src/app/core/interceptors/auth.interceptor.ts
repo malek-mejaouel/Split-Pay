@@ -21,7 +21,8 @@ let refreshInFlight: Promise<void> | null = null;
  * The dev header value depends on the target service:
  * - account-service identifies a caller by its Keycloak id, so `/api/users/**`
  *   and `/api/groups/**` receive the sign-in identity (an email, or a seeded
- *   `dev-*` name);
+ *   `dev-*` name). `/api/expenses/**` too: expense-service relays the header
+ *   to account-service when it checks the household members;
  * - every other service (savings, …) resolves `X-Dev-User` to a SplitPay UUID,
  *   so it receives the user id returned by `GET /api/users/me`.
  *
@@ -177,6 +178,10 @@ function devHeaderValue(url: string, identity: string, storage: TokenStorageServ
     storage.user()?.admin
     && adminPrefixes.some((prefix) => url.startsWith(`${environment.apiUrl}${prefix}`))
   ) {
+    return identity;
+  }
+  // expense-service relays the header to account-service to check the household members.
+  if (url.startsWith(`${environment.apiUrl}${API_PREFIX.expenses}`)) {
     return identity;
   }
   return storage.user()?.id ?? identity;

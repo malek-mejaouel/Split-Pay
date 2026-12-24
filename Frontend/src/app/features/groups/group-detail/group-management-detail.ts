@@ -7,6 +7,7 @@ import { forkJoin } from 'rxjs';
 import { GroupApiService } from '@app/core/api/group-api.service';
 import { AuthService } from '@app/core/services/auth.service';
 import { ToastService } from '@app/core/services/toast.service';
+import { GroupExpensesComponent } from '@app/features/expenses/group-expenses/group-expenses';
 import type { Group, GroupMember } from '@app/models';
 import { AppAvatarComponent } from '@app/shared/components/avatar/avatar';
 import { AppButtonComponent } from '@app/shared/components/button/button';
@@ -28,6 +29,7 @@ import { AppSkeletonComponent } from '@app/shared/components/skeleton/skeleton';
     AppPageHeaderComponent,
     AppSkeletonComponent,
     AppErrorStateComponent,
+    GroupExpensesComponent,
   ],
   template: `
     @if (loading()) {
@@ -114,6 +116,8 @@ import { AppSkeletonComponent } from '@app/shared/components/skeleton/skeleton';
           </div>
         </section>
       </div>
+
+      <app-group-expenses [groupId]="household.id" [members]="members()" />
     }
   `,
 })

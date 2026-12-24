@@ -9,7 +9,6 @@
 import type {
   AppNotification,
   DashboardData,
-  Expense,
   Group,
   GroupSummary,
   RecurringExpense,
@@ -275,85 +274,6 @@ export const MOCK_GROUP_SUMMARIES: readonly GroupSummary[] = MOCK_GROUPS.map((gr
   yourNetBalance: group.yourNetBalance,
   inviteCode: group.inviteCode,
 }));
-
-/* -------------------------------------------------------------------------- */
-/* Expenses (Expense service)                                                 */
-/* -------------------------------------------------------------------------- */
-
-export const MOCK_EXPENSES: readonly Expense[] = [
-  {
-    id: 'e-noodles',
-    groupId: 'g-maple',
-    groupName: 'Maple House',
-    title: 'Late night noodles',
-    emoji: '🍜',
-    category: 'food',
-    amount: 54,
-    currency: 'USD',
-    paidByUserId: 'u-leo',
-    paidByName: 'Leo',
-    paidByYou: false,
-    splitMethod: 'equal',
-    shares: [
-      { userId: 'u-maya', fullName: 'Maya', initials: 'MP', avatarColor: 'lavender', you: true, percentage: 25, amount: 13.5 },
-      { userId: 'u-leo', fullName: 'Leo', initials: 'LK', avatarColor: 'mint', you: false, percentage: 25, amount: 13.5 },
-      { userId: 'u-nora', fullName: 'Nora', initials: 'NS', avatarColor: 'coral', you: false, percentage: 25, amount: 13.5 },
-      { userId: 'u-sam', fullName: 'Sam', initials: 'SB', avatarColor: 'blue', you: false, percentage: 25, amount: 13.5 },
-    ],
-    yourShare: 13.5,
-    youLent: false,
-    occurredAt: minutesAgo(12),
-    receiptUrl: null,
-  },
-  {
-    id: 'e-electricity',
-    groupId: 'g-maple',
-    groupName: 'Maple House',
-    title: 'Electricity · March',
-    emoji: '⚡',
-    category: 'utilities',
-    amount: 116.8,
-    currency: 'USD',
-    paidByUserId: 'u-maya',
-    paidByName: 'You',
-    paidByYou: true,
-    splitMethod: 'equal',
-    shares: [
-      { userId: 'u-maya', fullName: 'Maya', initials: 'MP', avatarColor: 'lavender', you: true, percentage: 25, amount: 29.2 },
-      { userId: 'u-leo', fullName: 'Leo', initials: 'LK', avatarColor: 'mint', you: false, percentage: 25, amount: 29.2 },
-      { userId: 'u-nora', fullName: 'Nora', initials: 'NS', avatarColor: 'coral', you: false, percentage: 25, amount: 29.2 },
-      { userId: 'u-sam', fullName: 'Sam', initials: 'SB', avatarColor: 'blue', you: false, percentage: 25, amount: 29.2 },
-    ],
-    yourShare: 29.2,
-    youLent: true,
-    occurredAt: daysAgo(1, 10, 12),
-    receiptUrl: null,
-  },
-  {
-    id: 'e-groceries',
-    groupId: 'g-maple',
-    groupName: 'Maple House',
-    title: 'Sunday groceries',
-    emoji: '🛒',
-    category: 'groceries',
-    amount: 72.4,
-    currency: 'USD',
-    paidByUserId: 'u-sam',
-    paidByName: 'Sam',
-    paidByYou: false,
-    splitMethod: 'equal',
-    shares: [
-      { userId: 'u-maya', fullName: 'Maya', initials: 'MP', avatarColor: 'lavender', you: true, percentage: 25, amount: 18.1 },
-      { userId: 'u-leo', fullName: 'Leo', initials: 'LK', avatarColor: 'mint', you: false, percentage: 25, amount: 18.1 },
-      { userId: 'u-nora', fullName: 'Nora', initials: 'NS', avatarColor: 'coral', you: false, percentage: 25, amount: 18.1 },
-      { userId: 'u-sam', fullName: 'Sam', initials: 'SB', avatarColor: 'blue', you: false, percentage: 25, amount: 18.1 },
-    ],
-    yourShare: 18.1,
-    youLent: false,
-    occurredAt: daysAgo(2, 16, 16),
-    receiptUrl: null,
-  },
-];
 
 /** Group timeline, already grouped by day for the group detail page. */
 export const MOCK_MAPLE_TIMELINE: readonly TimelineEntry[] = [
