@@ -87,7 +87,7 @@ Le découpage suit les **contextes bornés** : une capacité métier par service
 | MS2 | **wallet-service** | Portefeuille : solde, recharge, transferts, paiements, gel | 8082 | PostgreSQL `wallet_db` | Membre 2 |
 | MS3 | **expense-service** | Dépenses partagées : payeur, parts de chacun, statut des parts | 8083 | **MongoDB** `expense_db` | Membre 3 |
 | MS4 | **settlement-service** | Dettes entre utilisateurs et leur remboursement (orchestre le paiement) | 8084 | PostgreSQL `settlement_db` | Membre 4 |
-| MS5 | **recurring-service** | Modèles de dépenses récurrentes et exécutions planifiées | 8085 | PostgreSQL `recurring_db` | Membre 5 |
+| MS5 | **recurring-service** | Modèles de dépenses récurrentes et exécutions planifiées | 8085 | MySQL `recurring_db` | Membre 5 |
 | MS6 | **savings-service** | Arrondi, compte d'épargne, objectifs | 8086 | PostgreSQL `savings_db` | Membre 6 |
 | MS7 | **fraud-service** *(technologie avancée)* | Règles de détection, scoring en temps réel, alertes, flux SSE | 8087 | PostgreSQL `fraud_db` + Redis (compteurs temporaires) | Membres 5 et 6 (pilote : Membre 5) |
 | MS8 | **notification-service** *(commun)* | Notifications in-app et e-mail issues des événements | 8088 | PostgreSQL `notification_db` | Équipe (présenté par Membre 3) |
@@ -126,7 +126,7 @@ Règles : **une base par service**, aucune base partagée ; références entre s
 | wallet-service | PostgreSQL | ACID, verrou optimiste, unicité de l'`idempotencyKey` | `Wallet`, `WalletTransaction`, `PaymentMethod` |
 | expense-service | **MongoDB** | Document dépense avec parts imbriquées ; schéma souple (EQUAL / PERCENT / EXACT) | `Expense` + `Share` imbriqué |
 | settlement-service | PostgreSQL | Intégrité des dettes, historique des tentatives de paiement | `Debt`, `Payment` |
-| recurring-service | PostgreSQL | Requêtes sur `nextDueDate`, historique d'exécutions | `RecurringExpense`, `RecurringExecution` |
+| recurring-service | MySQL | Requêtes sur `nextDueDate`, historique d'exécutions | `RecurringExpense`, `RecurringExecution` |
 | savings-service | PostgreSQL | Soldes et objectifs ; unicité de `sourceEventId` (idempotence) | `SavingsAccount`, `SavingsGoal`, `RoundUp` |
 | fraud-service | PostgreSQL + Redis | Règles / alertes durables ; compteurs temporaires à faible latence | `FraudRule`, `RiskProfile`, `FraudAlert`, `ProcessedEvent` |
 | notification-service | PostgreSQL | Historique et statut de livraison | `Notification`, `DeliveryLog` |

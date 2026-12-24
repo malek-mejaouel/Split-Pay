@@ -25,11 +25,16 @@ services:
     environment: { <<: *pgenv, POSTGRES_DB: settlement_db }
     ports: ["5444:5432"]
     volumes: [settlement_data:/var/lib/postgresql/data]
-  recurring-db:
-    <<: *pg
-    environment: { <<: *pgenv, POSTGRES_DB: recurring_db }
-    ports: ["5445:5432"]
-    volumes: [recurring_data:/var/lib/postgresql/data]
+  recurring-db:                     # MySQL : base du recurring-service
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: recurring_db
+      MYSQL_USER: splitpay
+      MYSQL_PASSWORD: splitpay_dev_password
+    ports: ["3308:3306"]            # 3306 = MySQL/XAMPP local, 3307 = MariaDB du settlement-service
+    volumes: [recurring_mysql_data:/var/lib/mysql]
   savings-db:
     <<: *pg
     environment: { <<: *pgenv, POSTGRES_DB: savings_db }
@@ -89,7 +94,7 @@ volumes:
   wallet_data:
   expense_data:
   settlement_data:
-  recurring_data:
+  recurring_mysql_data:
   savings_data:
   fraud_data:
   notification_data:

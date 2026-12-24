@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -23,6 +24,8 @@ import java.util.UUID;
  *   <li>a raw UUID (what the front-end sends: the id returned by {@code GET /api/users/me}) is used as is;</li>
  *   <li>anything else, or no header, falls back to {@link #DEFAULT_USER}.</li>
  * </ul>
+ * A request carrying a bearer token is left alone: the caller signed in with Keycloak, so the token
+ * decides who they are. Otherwise every signed-in user would be treated as {@link #DEFAULT_USER}.
  * Only added to the filter chain by the "dev" profile.
  */
 public class DevUserFilter extends OncePerRequestFilter {
@@ -37,6 +40,12 @@ public class DevUserFilter extends OncePerRequestFilter {
             "dev-chloe", new Seed(UUID.fromString("33333333-3333-3333-3333-333333333333"), "STUDENT"),
             "dev-admin", new Seed(UUID.fromString("44444444-4444-4444-4444-444444444444"), "ADMIN")
     );
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+        return authorization != null && authorization.regionMatches(true, 0, "Bearer ", 0, 7);
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,

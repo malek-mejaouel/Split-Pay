@@ -14,6 +14,7 @@ import tn.esprit.splitpay.recurring.exception.InvalidInputException;
 import tn.esprit.splitpay.recurring.exception.RecurringNotFoundException;
 import tn.esprit.splitpay.recurring.mapper.RecurringMapper;
 import tn.esprit.splitpay.recurring.repository.RecurringExpenseRepository;
+import tn.esprit.splitpay.recurring.repository.RecurringOccurrenceRepository;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -23,12 +24,15 @@ import java.util.UUID;
 @Service
 public class RecurringService {
     private final RecurringExpenseRepository recurringExpenseRepository;
+    private final RecurringOccurrenceRepository occurrenceRepository;
     private final RecurringMapper recurringMapper;
 
     public RecurringService(
             RecurringExpenseRepository recurringExpenseRepository,
+            RecurringOccurrenceRepository occurrenceRepository,
             RecurringMapper recurringMapper) {
         this.recurringExpenseRepository = recurringExpenseRepository;
+        this.occurrenceRepository = occurrenceRepository;
         this.recurringMapper = recurringMapper;
     }
 
@@ -88,10 +92,16 @@ public class RecurringService {
         return recurringMapper.toResponse(recurringExpenseRepository.save(recurring));
     }
 
+    /**
+     * Supprime la règle et toutes ses échéances, inaccessibles sans elle. Les dépenses déjà créées
+     * dans l'expense-service ne sont pas touchées.
+     */
     @Transactional
     public void delete(UUID id, UUID userId) {
-        RecurringExpense recurring = findRecurring(id);
+        RecurringExpense recurring = recurringExpenseRepository.findByIdForUpdate(id)
+                .orElseThrow(RecurringNotFoundException::new);
         ensureOwner(recurring, userId);
+        occurrenceRepository.deleteAllByRecurringExpenseId(id);
         recurringExpenseRepository.delete(recurring);
     }
 

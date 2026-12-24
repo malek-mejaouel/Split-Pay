@@ -5,6 +5,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import tn.esprit.splitpay.recurring.entity.RecurringOccurrence;
@@ -45,4 +46,8 @@ public interface RecurringOccurrenceRepository extends JpaRepository<RecurringOc
 
     List<RecurringOccurrence> findAllByRecurringExpenseIdAndStatusIn(
             UUID recurringExpenseId, List<OccurrenceStatus> statuses);
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from RecurringOccurrence o where o.recurringExpenseId = :recurringExpenseId")
+    int deleteAllByRecurringExpenseId(@Param("recurringExpenseId") UUID recurringExpenseId);
 }

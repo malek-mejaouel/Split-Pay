@@ -12,6 +12,7 @@ import tn.esprit.splitpay.recurring.exception.InvalidInputException;
 import tn.esprit.splitpay.recurring.exception.RecurringNotFoundException;
 import tn.esprit.splitpay.recurring.mapper.RecurringMapper;
 import tn.esprit.splitpay.recurring.repository.RecurringExpenseRepository;
+import tn.esprit.splitpay.recurring.repository.RecurringOccurrenceRepository;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -23,18 +24,24 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class RecurringServiceTest {
     private RecurringExpenseRepository recurringExpenseRepository;
+    private RecurringOccurrenceRepository occurrenceRepository;
     private RecurringService recurringService;
 
     @BeforeEach
     void setUp() {
         recurringExpenseRepository = mock(RecurringExpenseRepository.class);
+        occurrenceRepository = mock(RecurringOccurrenceRepository.class);
         recurringService = new RecurringService(
-                recurringExpenseRepository, new RecurringMapper());
+                recurringExpenseRepository, occurrenceRepository, new RecurringMapper());
         when(recurringExpenseRepository.findAllByGroupIdAndTitleIgnoreCaseAndFrequencyAndActiveTrue(
                 any(), any(), any())).thenReturn(List.of());
     }
@@ -68,6 +75,45 @@ class RecurringServiceTest {
     void rejectsPastDueDate() {
         RecurringRequest request = request(BigDecimal.ONE, "Courses", LocalDate.now().minusDays(1));
         assertThrows(InvalidInputException.class, () -> recurringService.validateRecurrence(request, UUID.randomUUID()));
+    }
+
+    @Test
+    void deletesOccurrencesBeforeTheirRule() {
+        RecurringExpense recurring = ownedRecurring();
+        when(recurringExpenseRepository.findByIdForUpdate(recurring.getId())).thenReturn(Optional.of(recurring));
+
+        recurringService.delete(recurring.getId(), recurring.getPayerId());
+
+        var order = inOrder(occurrenceRepository, recurringExpenseRepository);
+        order.verify(occurrenceRepository).deleteAllByRecurringExpenseId(recurring.getId());
+        order.verify(recurringExpenseRepository).delete(recurring);
+    }
+
+    @Test
+    void deletesNothingForNonOwner() {
+        RecurringExpense recurring = ownedRecurring();
+        when(recurringExpenseRepository.findByIdForUpdate(recurring.getId())).thenReturn(Optional.of(recurring));
+
+        assertThrows(ForbiddenOperationException.class,
+                () -> recurringService.delete(recurring.getId(), UUID.randomUUID()));
+
+        verifyNoInteractions(occurrenceRepository);
+        verify(recurringExpenseRepository, never()).delete(any());
+    }
+
+    @Test
+    void deletesNothingForUnknownRule() {
+        assertThrows(RecurringNotFoundException.class,
+                () -> recurringService.delete(UUID.randomUUID(), UUID.randomUUID()));
+
+        verifyNoInteractions(occurrenceRepository);
+    }
+
+    private RecurringExpense ownedRecurring() {
+        RecurringExpense recurring = new RecurringExpense();
+        recurring.setId(UUID.randomUUID());
+        recurring.setPayerId(UUID.randomUUID());
+        return recurring;
     }
 
     @Test

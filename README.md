@@ -37,7 +37,7 @@ Encadrant : *à compléter* (ajouté comme collaborateur)
 | wallet-service | Spring Boot + PostgreSQL | 8082 |
 | expense-service | Spring Boot + **MongoDB** | 8083 |
 | settlement-service | Spring Boot + PostgreSQL | 8084 |
-| recurring-service | Spring Boot + PostgreSQL | 8085 |
+| recurring-service | Spring Boot + **MySQL** | 8085 |
 | savings-service | Spring Boot + PostgreSQL | 8086 |
 | **fraud-service** *(avancé)* | Spring Boot + PostgreSQL + **Redis** + SSE | 8087 |
 | notification-service *(commun)* | Spring Boot + PostgreSQL | 8088 |

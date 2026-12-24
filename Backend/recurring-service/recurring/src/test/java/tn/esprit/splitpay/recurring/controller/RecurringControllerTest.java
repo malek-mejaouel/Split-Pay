@@ -35,6 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class RecurringControllerTest {
     private static final UUID USER_ID = UUID.fromString("b5b5595f-bb4f-4a46-8d7e-408ee0937510");
+    private static final String KEYCLOAK_SUBJECT = "0c1f7a52-6d0e-4d57-9a0b-3a1de2a5c001";
     private MockMvc mockMvc;
     private RecurringService recurringService;
     private RecurringOccurrenceService occurrenceService;
@@ -46,7 +47,7 @@ class RecurringControllerTest {
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         mockMvc = MockMvcBuilders.standaloneSetup(
-                        new RecurringController(recurringService, occurrenceService, "expense-service"))
+                        new RecurringController(recurringService, occurrenceService, jwt -> USER_ID, "expense-service"))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setValidator(validator)
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
@@ -54,7 +55,7 @@ class RecurringControllerTest {
 
         Jwt jwt = Jwt.withTokenValue("test-token")
                 .header("alg", "none")
-                .subject(USER_ID.toString())
+                .subject(KEYCLOAK_SUBJECT)
                 .build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
     }

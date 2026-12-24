@@ -27,8 +27,8 @@ import tn.esprit.splitpay.recurring.dto.OccurrenceRequest;
 import tn.esprit.splitpay.recurring.dto.RecurringRequest;
 import tn.esprit.splitpay.recurring.dto.RecurringOccurrenceResponse;
 import tn.esprit.splitpay.recurring.dto.RecurringResponse;
-import tn.esprit.splitpay.recurring.exception.InvalidInputException;
 import tn.esprit.splitpay.recurring.enums.OccurrenceStatus;
+import tn.esprit.splitpay.recurring.security.CurrentUserProvider;
 import tn.esprit.splitpay.recurring.service.RecurringOccurrenceService;
 import tn.esprit.splitpay.recurring.service.RecurringService;
 
@@ -40,14 +40,17 @@ import java.util.UUID;
 public class RecurringController {
     private final RecurringService recurringService;
     private final RecurringOccurrenceService occurrenceService;
+    private final CurrentUserProvider currentUserProvider;
     private final String serviceClientId;
 
     public RecurringController(
             RecurringService recurringService,
             RecurringOccurrenceService occurrenceService,
+            CurrentUserProvider currentUserProvider,
             @Value("${recurring.security.service-client-id:expense-service}") String serviceClientId) {
         this.recurringService = recurringService;
         this.occurrenceService = occurrenceService;
+        this.currentUserProvider = currentUserProvider;
         this.serviceClientId = serviceClientId;
     }
 
@@ -174,14 +177,7 @@ public class RecurringController {
     }
 
     private UUID userId(Jwt jwt) {
-        if (jwt == null || jwt.getClaimAsString("sub") == null) {
-            throw new InvalidInputException("L'identifiant de l'utilisateur est absent du jeton");
-        }
-        try {
-            return UUID.fromString(jwt.getClaimAsString("sub"));
-        } catch (IllegalArgumentException exception) {
-            throw new InvalidInputException("L'identifiant de l'utilisateur dans le jeton est invalide");
-        }
+        return currentUserProvider.requireUserId(jwt);
     }
 
     private boolean isServiceClient(Jwt jwt) {

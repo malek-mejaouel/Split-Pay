@@ -1,18 +1,20 @@
-# recurring-service (MS5) - configuration commune.
-#
-# Profil par defaut en dev : "local" (MySQL/XAMPP, localhost:3306).
-# Pour valider avec PostgreSQL (Docker, port 5445) :
-#   mvn spring-boot:run -Dspring-boot.run.profiles=postgres
-# Ou via variable d'environnement : SPRING_PROFILES_ACTIVE=postgres
+# recurring-service (MS5) - profil par defaut == comportement de production
+# (JWT Keycloak, Eureka actif). Memes profils que les autres services :
+#   dev           : identite via X-Dev-User, sans Keycloak ni Eureka
+#   dev,keycloak  : base locale + JWT Keycloak + Eureka (flux complet via la Gateway)
 server:
   port: ${SERVER_PORT:8085}
 
 spring:
-  profiles:
-    active: ${SPRING_PROFILES_ACTIVE:local}
-
   application:
     name: recurring-service
+
+  # recurring-db (MySQL) est publiee par docker-compose.infra.yml sur le port hote 3308.
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3308}/${DB_NAME:recurring_db}?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    username: ${DB_USER:splitpay}
+    password: ${DB_PASSWORD:splitpay_dev_password}
+    driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
     hibernate:
@@ -54,6 +56,9 @@ spring:
           EXPENSE-SERVICE:
             connectTimeout: 2000
             readTimeout: 5000
+          user-service:
+            connectTimeout: 2000
+            readTimeout: 5000
 
 eureka:
   client:
@@ -64,6 +69,11 @@ eureka:
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
+
+# URL directe du user-service. Vide = resolution par nom via Eureka.
+clients:
+  user:
+    url: ${USER_SERVICE_URL:}
 
 # ===== Configuration metier =====
 recurring:

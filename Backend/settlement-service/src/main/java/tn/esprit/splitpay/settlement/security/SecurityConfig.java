@@ -28,7 +28,8 @@ import java.util.Map;
  * Same two mutually exclusive modes as the other SplitPay services:
  * <ul>
  *   <li>default / keycloak profiles: OAuth2 resource server, Keycloak JWT, realm roles as ROLE_*;</li>
- *   <li>dev profile (without keycloak): identity from the {@code X-Dev-User} header.</li>
+ *   <li>dev profile (without keycloak): identity from the {@code X-Dev-User} header, unless the
+ *       request carries a Keycloak JWT, which then takes precedence.</li>
  * </ul>
  * CORS is handled by the API Gateway only, never here.
  * {@code /internal/**} is the service-to-service endpoint called by wallet-service; the Gateway does not route it.
@@ -69,13 +70,14 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 // after SecurityContextHolderFilter so the context is not wiped afterwards
                 .addFilterAfter(new DevUserFilter(), SecurityContextHolderFilter.class)
+                .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter())))
                 .build();
     }
 
     @Bean
     @Profile("dev & !keycloak")
     public ApplicationRunner devSecurityWarning() {
-        return args -> log.warn("DEV SECURITY ENABLED - the X-Dev-User header replaces the Keycloak JWT. Never use in production.");
+        return args -> log.warn("DEV SECURITY ENABLED - without a Keycloak JWT, the X-Dev-User header decides who is calling. Never use in production.");
     }
 
     private Converter<Jwt, AbstractAuthenticationToken> jwtConverter() {

@@ -28,6 +28,9 @@ export const environment = {
   /** Savings CRUD also targets the real savings-service. */
   liveSavingsService: true,
 
+  /** The notifications inbox also targets the real notification-service. */
+  liveNotifications: true,
+
   mockLatencyMs: 0,
 
   notificationPollMs: 30000,

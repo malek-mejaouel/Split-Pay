@@ -1,6 +1,6 @@
 -- =============================================================================
 -- recurring-service : migration d'alignement au cahier des charges (MySQL)
--- Base cible : recurring_db (profil "local", XAMPP / localhost:3306)
+-- Base cible : recurring_db (docker-compose.infra.yml, MySQL, port hote 3308)
 --
 -- Contexte : ce script s'applique a une base creee par la version precedente du
 -- service (colonnes recurring_id / scheduled_for, statuts PENDING/TRIGGERED/
@@ -45,9 +45,9 @@ ALTER TABLE recurring_occurrences
 -- Section "schema neuf" : DDL de reference (base vide)
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS recurring_expenses (
-    id            CHAR(36)       NOT NULL,
-    group_id      CHAR(36)       NOT NULL,
-    payer_id      CHAR(36)       NOT NULL,
+    id            BINARY(16)     NOT NULL,
+    group_id      BINARY(16)     NOT NULL,
+    payer_id      BINARY(16)     NOT NULL,
     title         VARCHAR(100)   NOT NULL,
     description   VARCHAR(255),
     amount        DECIMAL(19, 2) NOT NULL,
@@ -61,8 +61,8 @@ CREATE TABLE IF NOT EXISTS recurring_expenses (
 );
 
 CREATE TABLE IF NOT EXISTS recurring_occurrences (
-    id                   CHAR(36)       NOT NULL,
-    recurring_expense_id CHAR(36)       NOT NULL,
+    id                   BINARY(16)     NOT NULL,
+    recurring_expense_id BINARY(16)     NOT NULL,
     scheduled_date       DATE           NOT NULL,
     amount               DECIMAL(19, 2) NOT NULL,
     status               VARCHAR(255)   NOT NULL,

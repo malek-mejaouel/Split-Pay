@@ -4,7 +4,7 @@ export type RecurrenceFrequency = 'MONTHLY' | 'WEEKLY' | 'YEARLY';
 
 export type RecurringStatus = 'ACTIVE' | 'PAUSED';
 
-/** Recurring-service `RecurringExpense` DTO. */
+/** Dashboard card item (mock layer only — see {@link RecurringRuleDto} for the real service). */
 export interface RecurringExpense {
   id: string;
   title: string;
@@ -23,35 +23,56 @@ export interface RecurringExpense {
   nextDueDate: string | null;
 }
 
-/** One cell of the "next 7 days" strip. */
-export interface RecurringCalendarDay {
-  isoDate: string;
-  weekday: string;
-  dayOfMonth: number;
-  hasDue: boolean;
-  isToday: boolean;
-}
+/** Cadences supported by recurring-service. */
+export type RecurringRuleFrequency = 'WEEKLY' | 'MONTHLY';
 
-/** Aggregated figures for the recurring page. */
-export interface RecurringSummary {
-  next30DaysTotal: number;
-  activeCount: number;
-  currency: CurrencyCode;
-  calendar: RecurringCalendarDay[];
-}
+export type RecurringSplitType = 'EQUAL' | 'PERCENT' | 'EXACT';
 
-/** Payload for `POST /api/recurring`. */
-export interface CreateRecurringExpenseRequest {
-  title: string;
-  emoji: string;
+/** Recurring-service `RecurringResponse`. */
+export interface RecurringRuleDto {
+  id: string;
   groupId: string;
-  frequency: RecurrenceFrequency;
-  dayOfMonth: number;
+  payerId: string;
+  title: string;
+  description: string | null;
   amount: number;
-  yourShare: number;
+  currency: string;
+  splitType: RecurringSplitType;
+  frequency: RecurringRuleFrequency;
+  /** `yyyy-MM-dd`. */
+  nextDueDate: string;
+  active: boolean;
+  createdAt: string;
 }
 
-/** Body of `PATCH /api/recurring/{id}/status`. */
-export interface RecurringStatusRequest {
-  status: RecurringStatus;
+/** Body of `POST /api/recurring` and `PUT /api/recurring/{id}`. */
+export interface RecurringRuleInput {
+  title: string;
+  description: string | null;
+  amount: number;
+  currency: string;
+  splitType: RecurringSplitType;
+  frequency: RecurringRuleFrequency;
+  nextDueDate: string;
+  groupId: string;
+}
+
+export type OccurrenceStatus = 'PLANNED' | 'CONFIRMED' | 'CANCELLED' | 'CREATED' | 'FAILED';
+
+/** Recurring-service `RecurringOccurrenceResponse`. */
+export interface RecurringOccurrenceDto {
+  id: string;
+  recurringExpenseId: string;
+  scheduledDate: string;
+  amount: number;
+  status: OccurrenceStatus;
+  expenseId: string | null;
+  observations: string | null;
+}
+
+/** Body of `POST /{id}/occurrences` and `PUT /occurrences/{occId}`. */
+export interface RecurringOccurrenceInput {
+  scheduledDate: string;
+  amount: number;
+  observations: string | null;
 }

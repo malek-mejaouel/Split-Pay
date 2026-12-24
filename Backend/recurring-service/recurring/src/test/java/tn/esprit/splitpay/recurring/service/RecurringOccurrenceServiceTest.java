@@ -117,7 +117,8 @@ class RecurringOccurrenceServiceTest {
             RecurringOccurrenceRepository occurrenceRepository,
             RecurringExpenseRepository recurringRepository,
             RecurringEventPublisher eventPublisher) {
-        RecurringService recurringService = new RecurringService(recurringRepository, new RecurringMapper());
+        RecurringService recurringService = new RecurringService(
+                recurringRepository, occurrenceRepository, new RecurringMapper());
         return new RecurringOccurrenceService(
                 occurrenceRepository, recurringRepository, new RecurringMapper(),
                 eventPublisher, recurringService, mock(OccurrenceTriggerProcessor.class), 3);

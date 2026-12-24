@@ -65,6 +65,18 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.NOT_FOUND, "RECURRING_NOT_FOUND", exception.getMessage(), request);
     }
 
+    @ExceptionHandler(UnauthorizedException.class)
+    public org.springframework.http.ResponseEntity<Map<String, Object>> handleUnauthorized(
+            UnauthorizedException exception, HttpServletRequest request) {
+        return response(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(UserServiceUnavailableException.class)
+    public org.springframework.http.ResponseEntity<Map<String, Object>> handleUserServiceUnavailable(
+            UserServiceUnavailableException exception, HttpServletRequest request) {
+        return response(HttpStatus.SERVICE_UNAVAILABLE, "USER_SERVICE_UNAVAILABLE", exception.getMessage(), request);
+    }
+
     @ExceptionHandler(ForbiddenOperationException.class)
     public org.springframework.http.ResponseEntity<Map<String, Object>> handleForbidden(
             ForbiddenOperationException exception, HttpServletRequest request) {
