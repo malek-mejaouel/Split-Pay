@@ -5,7 +5,6 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
-import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
@@ -17,7 +16,12 @@ import org.springframework.context.annotation.Configuration;
 /**
  * Configuration RabbitMQ : exchange topic `splitpay.events`, queue durable `savings.queue`
  * avec dead-letter, convertisseur JSON.
+ * <p>
+ * L'exchange principal et la dead-letter exchange sont partages avec le
+ * user-service : ils doivent donc etre declares avec le meme type (topic), sinon
+ * le broker refuse le second service (PRECONDITION_FAILED).
  */
+@Configuration
 @RequiredArgsConstructor
 public class RabbitMQConfig {
 
@@ -52,8 +56,8 @@ public class RabbitMQConfig {
     /* ===================== Dead-letter ===================== */
 
     @Bean
-    public DirectExchange savingsDeadLetterExchange() {
-        return new DirectExchange(properties.getRabbitmq().getDeadLetterExchange(), true, false);
+    public TopicExchange savingsDeadLetterExchange() {
+        return new TopicExchange(properties.getRabbitmq().getDeadLetterExchange(), true, false);
     }
 
     @Bean
@@ -62,7 +66,7 @@ public class RabbitMQConfig {
     }
 
     @Bean
-    public Binding savingsDeadLetterBinding(Queue savingsDeadLetterQueue, DirectExchange savingsDeadLetterExchange) {
+    public Binding savingsDeadLetterBinding(Queue savingsDeadLetterQueue, TopicExchange savingsDeadLetterExchange) {
         return BindingBuilder.bind(savingsDeadLetterQueue)
                 .to(savingsDeadLetterExchange)
                 .with(properties.getRabbitmq().getDeadLetterRoutingKey());

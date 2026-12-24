@@ -74,6 +74,12 @@
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
+        <!-- Resolves lb:// targets (Feign + Eureka). Eureka client does not
+             bring it transitively. -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
+        </dependency>
 
         <!-- ===== Resilience4j ===== -->
         <dependency>
@@ -84,6 +90,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+        <!-- Spring Cloud Circuit Breaker API (Resilience4j backed). Makes the
+             OpenFeign fallbackFactory on WalletClient and UserClient effective. -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-circuitbreaker-resilience4j</artifactId>
         </dependency>
 
         <!-- ===== Actuator ===== -->

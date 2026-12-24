@@ -11,7 +11,7 @@
 Portefeuille : solde, recharge, paiements, transferts idempotents, gel.
 
 ## Interactions
-- **Appel synchrone (OpenFeign)** : GET account-service `/api/users/{id}/kyc-status`
+- **Appel synchrone (OpenFeign)** : GET user-service (MS1) `/api/users/{id}/kyc-status`
 - **Événements publiés (RabbitMQ)** : `wallet.created`, `wallet.debited`, `wallet.credited`
 - **Événements consommés (RabbitMQ)** : `user.registered`, `kyc.validated`, `fraud.alert-raised`
 

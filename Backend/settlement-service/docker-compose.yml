@@ -1,0 +1,20 @@
+# MariaDB for settlement-service (MS4), kept with the service so the team's docker-compose.infra.yml is unchanged.
+# Start:  docker compose -f Backend/settlement-service/docker-compose.yml up -d
+# Host port 3307 avoids clashing with a MySQL on 3306 and with the team databases (5441-5448).
+# Run the service against it with:  $env:DB_PORT="3307"
+name: splitpay-settlement
+
+services:
+  settlement-mariadb:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: settlement_db
+      MARIADB_USER: settlement
+      MARIADB_PASSWORD: settlement
+    ports: ["3307:3306"]
+    volumes: [settlement_mariadb_data:/var/lib/mysql]
+
+volumes:
+  settlement_mariadb_data:

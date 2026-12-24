@@ -1,0 +1,31 @@
+# Local development profile: Swagger-driven testing without Keycloak, Eureka or user-service.
+# Activate with: -Dspring.profiles.active=dev  (or SPRING_PROFILES_ACTIVE=dev)
+#
+# NOTE: savings-db is published by docker-compose.infra.yml on host port 5446.
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5446}/${DB_NAME:savings_db}
+    username: ${DB_USER:splitpay}
+    password: ${DB_PASSWORD:splitpay_dev_password}
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+
+eureka:
+  client:
+    # Dev default keeps Eureka off (standalone Swagger testing), but the flag is
+    # overridable so the service can still register when the full stack runs:
+    #   set EUREKA_ENABLED=true  (PowerShell) before starting the app.
+    enabled: ${EUREKA_ENABLED:false}
+
+savings:
+  kyc:
+    # No user-service behind the gateway when running standalone in dev.
+    enforcement-enabled: ${KYC_ENFORCEMENT_ENABLED:false}
+
+logging:
+  level:
+    com.splitpay.savings: DEBUG

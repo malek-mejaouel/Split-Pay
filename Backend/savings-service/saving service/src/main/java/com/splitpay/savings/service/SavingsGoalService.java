@@ -14,6 +14,10 @@ import com.splitpay.savings.exception.ConflictException;
 import com.splitpay.savings.exception.ErrorCode;
 import com.splitpay.savings.exception.GoalExceptions;
 import com.splitpay.savings.mapper.SavingsGoalMapper;
+import com.splitpay.savings.messaging.EventPublisher;
+import com.splitpay.savings.messaging.EventTypes;
+import com.splitpay.savings.messaging.payload.GoalCreatedPayload;
+import com.splitpay.savings.messaging.payload.GoalReachedPayload;
 import com.splitpay.savings.repository.SavingsContributionRepository;
 import com.splitpay.savings.repository.SavingsGoalRepository;
 import com.splitpay.savings.util.Money;
@@ -48,11 +52,17 @@ public class SavingsGoalService {
     private final SavingsContributionRepository contributionRepository;
     private final SavingsGoalMapper goalMapper;
     private final SavingsProperties properties;
+    private final UserGateway userGateway;
+    private final EventPublisher eventPublisher;
 
     /* ===================== Commandes ===================== */
 
     @Transactional
     public GoalResponse createGoal(UUID userId, GoalCreateRequest request) {
+        // KYC gate (appel synchrone vers user-service) : aucun objectif ne peut
+        // etre cree tant que le KYC de l'utilisateur n'est pas VALIDATED.
+        userGateway.requireValidatedKyc(userId);
+
         String name = trimAndValidateName(request.name());
         validateTargetAmount(request.targetAmount());
 
@@ -76,6 +86,8 @@ public class SavingsGoalService {
                 .build();
         SavingsGoal saved = goalRepository.save(goal);
         log.info("Objectif {} cree pour l'utilisateur {}", saved.getId(), userId);
+        eventPublisher.publish(EventTypes.GOAL_CREATED, new GoalCreatedPayload(
+                saved.getId(), saved.getUserId(), saved.getName(), saved.getTargetAmount()));
         return toResponse(saved);
     }
 
@@ -100,7 +112,9 @@ public class SavingsGoalService {
         goal.setDescription(normalizeDescription(request.description()));
         goal.setTargetAmount(Money.normalize(request.targetAmount()));
         goal.setDeadline(request.deadline());
+        GoalStatus previousStatus = goal.getStatus();
         updateGoalStatus(goal, currentAmount);
+        publishGoalReachedIfTransitioned(goal, previousStatus);
         return toResponse(goalRepository.save(goal));
     }
 
@@ -108,14 +122,26 @@ public class SavingsGoalService {
     @Transactional
     public void deleteGoal(UUID userId, UUID goalId) {
         SavingsGoal goal = loadOwnedGoal(userId, goalId);
+        cancelGoal(goal);
+    }
+
+    /** ADMIN: logically cancel any goal without deleting its financial history. */
+    @Transactional
+    public void cancelGoalAsAdmin(UUID goalId) {
+        SavingsGoal goal = goalRepository.findById(goalId)
+                .orElseThrow(() -> GoalExceptions.notFound(goalId));
+        cancelGoal(goal);
+    }
+
+    private void cancelGoal(SavingsGoal goal) {
         if (goal.getStatus() == GoalStatus.CANCELLED) {
             return;
         }
         goal.setStatus(GoalStatus.CANCELLED);
-        contributionRepository.findByGoalIdAndStatus(goalId, ContributionStatus.PENDING)
+        contributionRepository.findByGoalIdAndStatus(goal.getId(), ContributionStatus.PENDING)
                 .forEach(contribution -> contribution.setStatus(ContributionStatus.CANCELLED));
         goalRepository.save(goal);
-        log.info("Objectif {} annule (suppression logique)", goalId);
+        log.info("Objectif {} annule (suppression logique)", goal.getId());
     }
 
     /* ===================== Requetes ===================== */
@@ -135,6 +161,16 @@ public class SavingsGoalService {
 
     public GoalResponse getGoal(UUID userId, UUID goalId) {
         return toResponse(loadOwnedGoal(userId, goalId));
+    }
+
+    /** ADMIN: every goal across all users (paged). */
+    public PageResponse<GoalResponse> listAllGoals(GoalStatus status, int page, int size,
+                                                  String sort, String direction) {
+        Pageable pageable = PageRequest.of(page, size, SortSupport.resolve(sort, direction, SORTABLE_FIELDS));
+        Page<SavingsGoal> result = (status == null)
+                ? goalRepository.findAll(pageable)
+                : goalRepository.findByStatus(status, pageable);
+        return PageResponse.of(result, this::toResponse);
     }
 
     /* ===================== Helpers ===================== */
@@ -163,6 +199,23 @@ public class SavingsGoalService {
         if (goal.getStatus() != GoalStatus.CANCELLED) {
             goal.setStatus(saved.compareTo(goal.getTargetAmount()) >= 0
                     ? GoalStatus.REACHED : GoalStatus.IN_PROGRESS);
+        }
+    }
+
+    /**
+     * Publie {@code goal.reached} uniquement lorsque le statut bascule effectivement
+     * vers REACHED : un objectif deja atteint ne re-emet pas d'evenement a chaque
+     * lecture ou mise a jour.
+     * <p>
+     * Appele apres le commit (outbox transactionnelle de {@link EventPublisher}).
+     * Expose aux autres services (ex. {@code SavingsContributionService}) pour
+     * centraliser la regle.
+     */
+    public void publishGoalReachedIfTransitioned(SavingsGoal goal, GoalStatus previousStatus) {
+        if (previousStatus != GoalStatus.REACHED && goal.getStatus() == GoalStatus.REACHED) {
+            eventPublisher.publish(EventTypes.GOAL_REACHED, new GoalReachedPayload(
+                    goal.getId(), goal.getUserId(), goal.getTargetAmount()));
+            log.info("Objectif {} atteint par l'utilisateur {}", goal.getId(), goal.getUserId());
         }
     }
 

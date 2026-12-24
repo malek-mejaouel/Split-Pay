@@ -1,4 +1,4 @@
-# Infrastructure de développement SplitPay : une base PAR microservice + MongoDB + Redis + RabbitMQ + Keycloak + Mailhog.
+# Infrastructure de développement SplitPay : une base PAR microservice + Redis + RabbitMQ + Keycloak + Mailhog.
 # Lancer :  docker compose -f docker-compose.infra.yml up -d
 name: splitpay
 
@@ -7,7 +7,7 @@ x-pg: &pg
   restart: unless-stopped
   environment: &pgenv
     POSTGRES_USER: splitpay
-    POSTGRES_PASSWORD: splitpay_dev_password   # développement uniquement : utiliser un .env ensuite
+    POSTGRES_PASSWORD: splitpay_dev_password    # développement uniquement : utiliser un .env ensuite
 
 services:
   account-db:
@@ -25,11 +25,16 @@ services:
     environment: { <<: *pgenv, POSTGRES_DB: settlement_db }
     ports: ["5444:5432"]
     volumes: [settlement_data:/var/lib/postgresql/data]
-  recurring-db:
-    <<: *pg
-    environment: { <<: *pgenv, POSTGRES_DB: recurring_db }
-    ports: ["5445:5432"]
-    volumes: [recurring_data:/var/lib/postgresql/data]
+  recurring-db:                     # MySQL : base du recurring-service
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: recurring_db
+      MYSQL_USER: splitpay
+      MYSQL_PASSWORD: splitpay_dev_password
+    ports: ["3308:3306"]            # 3306 = MySQL/XAMPP local, 3307 = MariaDB du settlement-service
+    volumes: [recurring_mysql_data:/var/lib/mysql]
   savings-db:
     <<: *pg
     environment: { <<: *pgenv, POSTGRES_DB: savings_db }
@@ -50,11 +55,16 @@ services:
     environment: { <<: *pgenv, POSTGRES_DB: keycloak_db }
     volumes: [keycloak_data:/var/lib/postgresql/data]
 
-  expense-db:                       # MongoDB : base du expense-service
-    image: mongo:7
+  expense-db:                       # MySQL : base du expense-service
+    image: mysql:8.4
     restart: unless-stopped
-    ports: ["27017:27017"]
-    volumes: [expense_data:/data/db]
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: expense_db
+      MYSQL_USER: splitpay
+      MYSQL_PASSWORD: splitpay_dev_password
+    ports: ["3309:3306"]            # 3306 = XAMPP local, 3307 = settlement-service, 3308 = recurring-service
+    volumes: [expense_mysql_data:/var/lib/mysql]
 
   redis:                            # compteurs temporaires du fraud-service
     image: redis:7-alpine
@@ -87,9 +97,9 @@ services:
 volumes:
   account_data:
   wallet_data:
-  expense_data:
+  expense_mysql_data:
   settlement_data:
-  recurring_data:
+  recurring_mysql_data:
   savings_data:
   fraud_data:
   notification_data:

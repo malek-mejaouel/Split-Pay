@@ -11,7 +11,7 @@
 Détection de fraude en temps réel : règles pondérées, score de risque, alertes, flux **SSE** pour l'admin.
 
 ## Interactions
-- **Appel synchrone (OpenFeign)** : GET account-service `/api/users/{id}`
+- **Appel synchrone (OpenFeign)** : GET user-service (MS1) `/api/users/{id}`
 - **Événements publiés (RabbitMQ)** : `fraud.alert-raised`
 - **Événements consommés (RabbitMQ)** : `wallet.debited`, `wallet.credited`, `debt.settled`
 

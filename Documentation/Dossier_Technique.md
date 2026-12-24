@@ -87,7 +87,7 @@ Le découpage suit les **contextes bornés** : une capacité métier par service
 | MS2 | **wallet-service** | Portefeuille : solde, recharge, transferts, paiements, gel | 8082 | PostgreSQL `wallet_db` | Membre 2 |
 | MS3 | **expense-service** | Dépenses partagées : payeur, parts de chacun, statut des parts | 8083 | **MongoDB** `expense_db` | Membre 3 |
 | MS4 | **settlement-service** | Dettes entre utilisateurs et leur remboursement (orchestre le paiement) | 8084 | PostgreSQL `settlement_db` | Membre 4 |
-| MS5 | **recurring-service** | Modèles de dépenses récurrentes et exécutions planifiées | 8085 | PostgreSQL `recurring_db` | Membre 5 |
+| MS5 | **recurring-service** | Modèles de dépenses récurrentes et exécutions planifiées | 8085 | MySQL `recurring_db` | Membre 5 |
 | MS6 | **savings-service** | Arrondi, compte d'épargne, objectifs | 8086 | PostgreSQL `savings_db` | Membre 6 |
 | MS7 | **fraud-service** *(technologie avancée)* | Règles de détection, scoring en temps réel, alertes, flux SSE | 8087 | PostgreSQL `fraud_db` + Redis (compteurs temporaires) | Membres 5 et 6 (pilote : Membre 5) |
 | MS8 | **notification-service** *(commun)* | Notifications in-app et e-mail issues des événements | 8088 | PostgreSQL `notification_db` | Équipe (présenté par Membre 3) |
@@ -126,7 +126,7 @@ Règles : **une base par service**, aucune base partagée ; références entre s
 | wallet-service | PostgreSQL | ACID, verrou optimiste, unicité de l'`idempotencyKey` | `Wallet`, `WalletTransaction`, `PaymentMethod` |
 | expense-service | **MongoDB** | Document dépense avec parts imbriquées ; schéma souple (EQUAL / PERCENT / EXACT) | `Expense` + `Share` imbriqué |
 | settlement-service | PostgreSQL | Intégrité des dettes, historique des tentatives de paiement | `Debt`, `Payment` |
-| recurring-service | PostgreSQL | Requêtes sur `nextDueDate`, historique d'exécutions | `RecurringExpense`, `RecurringExecution` |
+| recurring-service | MySQL | Requêtes sur `nextDueDate`, historique d'exécutions | `RecurringExpense`, `RecurringExecution` |
 | savings-service | PostgreSQL | Soldes et objectifs ; unicité de `sourceEventId` (idempotence) | `SavingsAccount`, `SavingsGoal`, `RoundUp` |
 | fraud-service | PostgreSQL + Redis | Règles / alertes durables ; compteurs temporaires à faible latence | `FraudRule`, `RiskProfile`, `FraudAlert`, `ProcessedEvent` |
 | notification-service | PostgreSQL | Historique et statut de livraison | `Notification`, `DeliveryLog` |
@@ -186,7 +186,8 @@ Les consommateurs sont **idempotents** : un `eventId` déjà traité est ignoré
 | `wallet.created` | wallet | walletId, userId | account (mémorise l'état) |
 | `wallet.debited` | wallet | walletId, userId, amount, type | savings (arrondi si `PURCHASE`), fraud |
 | `wallet.credited` | wallet | walletId, userId, amount, type | fraud |
-| `expense.created` | expense | expenseId, groupId, payerId, shares[], recurringId | settlement (crée les dettes), recurring (prochaine échéance) |
+| `expense.created` | expense | expenseId, groupId, payerId, title, amount, recurringId, occurrenceId | recurring (échéance créée, prochaine date) |
+| `expense.split.confirmed` | expense | expenseId, groupId, payerId, title, totalAmount, shares[] | settlement (crée les dettes) |
 | `expense.cancelled` | expense | expenseId | settlement (annule les dettes `UNPAID`) |
 | `debt.created` | settlement | debtId, debtorId, creditorId, amount | notification |
 | `debt.settled` | settlement | debtId, expenseId, debtorId, creditorId, amount | expense (part → `PAID`), fraud, notification |
@@ -204,8 +205,8 @@ Les consommateurs sont **idempotents** : un `eventId` déjà traité est ignoré
 |---|---|---|---|
 | M1 account | → wallet (`by-user`) | `user.registered`, `kyc.validated`, `group.member-added` | `wallet.created` |
 | M2 wallet | → account (`kyc-status`) | `wallet.created`, `wallet.debited`, `wallet.credited` | `user.registered`, `kyc.validated`, `fraud.alert-raised` |
-| M3 expense | → account (`members`) | `expense.created`, `expense.cancelled` | `debt.settled` |
-| M4 settlement | → wallet (`transfers`) | `debt.created`, `debt.settled`, `settlement.failed` | `expense.created`, `expense.cancelled` |
+| M3 expense | → account (`members`) | `expense.created`, `expense.split.confirmed`, `expense.cancelled` | `debt.settled` |
+| M4 settlement | → wallet (`transfers`) | `debt.created`, `debt.settled`, `settlement.failed` | `expense.split.confirmed`, `expense.cancelled` |
 | M5 recurring | → expense (`POST /expenses`) | `recurring.triggered`, `recurring.failed` | `expense.created` |
 | M6 savings | → wallet (`transfers`) | `roundup.saved`, `goal.reached` | `wallet.debited` |
 | M5 + M6 fraud | → account (`users/{id}`) | `fraud.alert-raised` | `wallet.debited`, `wallet.credited`, `debt.settled` |
@@ -258,7 +259,7 @@ Pour l'arrondi : le transfert `ROUNDUP` porte l'identifiant de l'événement sou
 ### Routage de la Gateway
 | Chemin | Cible |
 |---|---|
-| `/api/users/**`, `/api/groups/**`, `/api/kyc/**` | `lb://ACCOUNT-SERVICE` |
+| `/api/users/**`, `/api/groups/**`, `/api/kyc/**` | `lb://USER-SERVICE` |
 | `/api/wallets/**` | `lb://WALLET-SERVICE` |
 | `/api/expenses/**` | `lb://EXPENSE-SERVICE` |
 | `/api/debts/**` | `lb://SETTLEMENT-SERVICE` |
@@ -268,6 +269,13 @@ Pour l'arrondi : le transfert `ROUNDUP` porte l'identifiant de l'événement sou
 | `/api/notifications/**` | `lb://NOTIFICATION-SERVICE` |
 
 Les transferts `/api/wallets/transfers` ne sont **pas** routés par la Gateway vers l'extérieur : ils servent aux appels internes entre services.
+
+> **Convention de nommage — à respecter par tous les membres.**
+> Une cible `lb://X` désigne le `spring.application.name` du service sous Eureka, **jamais** le nom du dossier.
+> MS1 est le seul cas où les deux diffèrent : le dossier s'appelle `account-service`, mais le service
+> s'annonce `user-service` (d'où `lb://USER-SERVICE`). Pour MS2 à MS8, le dossier, le nom Eureka et
+> la cible `lb://` portent la même valeur en minuscules (`wallet-service` → `lb://WALLET-SERVICE`, etc.).
+> Les appels Feign doivent donc utiliser `@FeignClient(name = "user-service")` pour joindre MS1.
 
 ### Déploiement
 ![Déploiement](Diagrams/img/30_deploiement_docker.png)
