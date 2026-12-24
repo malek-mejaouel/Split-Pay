@@ -151,6 +151,36 @@ class RecurringServiceTest {
     }
 
     @Test
+    void adminManagesARuleOwnedBySomeoneElse() {
+        UUID recurringId = UUID.randomUUID();
+        RecurringExpense recurring = recurring(recurringId, UUID.randomUUID());
+        when(recurringExpenseRepository.findById(recurringId)).thenReturn(Optional.of(recurring));
+        when(recurringExpenseRepository.findByIdForUpdate(recurringId)).thenReturn(Optional.of(recurring));
+        when(recurringExpenseRepository.save(recurring)).thenReturn(recurring);
+        UUID payerId = recurring.getPayerId();
+
+        RecurringResponse updated = recurringService.updateAsAdmin(
+                recurringId, request(BigDecimal.TEN, "Loyer", LocalDate.now()));
+        assertEquals("Loyer", updated.title());
+        assertEquals(payerId, updated.payerId());
+        assertEquals(false, recurringService.setActiveAsAdmin(recurringId, false).active());
+
+        recurringService.deleteAsAdmin(recurringId);
+        verify(occurrenceRepository).deleteAllByRecurringExpenseId(recurringId);
+        verify(recurringExpenseRepository).delete(recurring);
+    }
+
+    @Test
+    void validationStillAppliesToAdmins() {
+        UUID recurringId = UUID.randomUUID();
+        when(recurringExpenseRepository.findById(recurringId))
+                .thenReturn(Optional.of(recurring(recurringId, UUID.randomUUID())));
+
+        assertThrows(InvalidInputException.class, () -> recurringService.updateAsAdmin(
+                recurringId, request(new BigDecimal("-1"), "Loyer", LocalDate.now())));
+    }
+
+    @Test
     void allowsDedicatedServiceRead() {
         UUID recurringId = UUID.randomUUID();
         when(recurringExpenseRepository.findById(recurringId))

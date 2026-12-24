@@ -97,8 +97,12 @@ CREATE TABLE IF NOT EXISTS group_members (
     CONSTRAINT fk_gm_user       FOREIGN KEY (user_id)  REFERENCES users (id),
     CONSTRAINT uq_gm_group_user UNIQUE (group_id, user_id),
     CONSTRAINT ck_gm_role       CHECK (role   IN ('OWNER', 'MEMBER')),
-    CONSTRAINT ck_gm_status     CHECK (status IN ('ACTIVE', 'LEFT'))
+    CONSTRAINT ck_gm_status     CHECK (status IN ('PENDING', 'ACTIVE', 'LEFT'))
 );
+
+-- Databases created before join requests existed only allow ACTIVE and LEFT.
+ALTER TABLE group_members DROP CONSTRAINT IF EXISTS ck_gm_status;
+ALTER TABLE group_members ADD CONSTRAINT ck_gm_status CHECK (status IN ('PENDING', 'ACTIVE', 'LEFT'));
 
 CREATE INDEX IF NOT EXISTS idx_group_members_user_id ON group_members (user_id);
 

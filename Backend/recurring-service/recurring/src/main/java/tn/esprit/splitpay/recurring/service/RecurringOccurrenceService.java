@@ -92,6 +92,19 @@ public class RecurringOccurrenceService {
     @Transactional(readOnly = true)
     public Page<RecurringOccurrenceResponse> listByRule(UUID recurringExpenseId, UUID payerId, Pageable pageable) {
         findOwnedRecurring(recurringExpenseId, payerId);
+        return pageOfRule(recurringExpenseId, pageable);
+    }
+
+    /** Administration : pas de contrôle du payeur (route réservée à ROLE_ADMIN). */
+    @Transactional(readOnly = true)
+    public Page<RecurringOccurrenceResponse> listByRuleAsAdmin(UUID recurringExpenseId, Pageable pageable) {
+        if (!recurringExpenseRepository.existsById(recurringExpenseId)) {
+            throw new RecurringNotFoundException();
+        }
+        return pageOfRule(recurringExpenseId, pageable);
+    }
+
+    private Page<RecurringOccurrenceResponse> pageOfRule(UUID recurringExpenseId, Pageable pageable) {
         return occurrenceRepository
                 .findAllByRecurringExpenseIdOrderByScheduledDateAsc(recurringExpenseId, pageable)
                 .map(recurringMapper::toOccurrenceResponse);
@@ -138,7 +151,16 @@ public class RecurringOccurrenceService {
 
     @Transactional
     public RecurringOccurrenceResponse cancelOccurrence(UUID id, UUID payerId) {
-        RecurringOccurrence occurrence = findOwnedOccurrenceForUpdate(id, payerId);
+        return applyCancel(findOwnedOccurrenceForUpdate(id, payerId));
+    }
+
+    /** Administration : pas de contrôle du payeur (route réservée à ROLE_ADMIN). */
+    @Transactional
+    public RecurringOccurrenceResponse cancelOccurrenceAsAdmin(UUID id) {
+        return applyCancel(occurrenceRepository.findByIdForUpdate(id).orElseThrow(RecurringNotFoundException::new));
+    }
+
+    private RecurringOccurrenceResponse applyCancel(RecurringOccurrence occurrence) {
         if (occurrence.getStatus() == OccurrenceStatus.CREATED) {
             throw new ConflictOperationException("Une occurrence CREATED ne peut pas être annulée");
         }

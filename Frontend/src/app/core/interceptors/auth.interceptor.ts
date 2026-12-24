@@ -166,10 +166,17 @@ function devHeaderValue(url: string, identity: string, storage: TokenStorageServ
   if (targetsAccountService(url)) {
     return identity;
   }
-  // Savings resolves admin identities to both their UUID and ROLE_ADMIN.
+  // These services resolve admin identities to both their UUID and ROLE_ADMIN.
   // Sending only the UUID would silently downgrade the role.
-  const savingsPrefix = `${environment.apiUrl}${API_PREFIX.savings}`;
-  if (url.startsWith(savingsPrefix) && storage.user()?.admin) {
+  const adminPrefixes = [
+    API_PREFIX.savings,
+    `${API_PREFIX.settlementService}/admin`,
+    `${API_PREFIX.recurring}/admin`,
+  ];
+  if (
+    storage.user()?.admin
+    && adminPrefixes.some((prefix) => url.startsWith(`${environment.apiUrl}${prefix}`))
+  ) {
     return identity;
   }
   return storage.user()?.id ?? identity;

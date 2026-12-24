@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -80,8 +81,12 @@ public class DebtService {
     public DebtResponse get(UUID userId, Long debtId) {
         Debt debt = load(debtId);
         requireParty(debt, userId);
+        return withRepayments(debt);
+    }
+
+    private DebtResponse withRepayments(Debt debt) {
         return DebtMapper.toResponse(debt, payableAmount(debt),
-                repaymentRepository.findByDebtIdOrderByPaymentDateDesc(debtId));
+                repaymentRepository.findByDebtIdOrderByPaymentDateDesc(debt.getId()));
     }
 
     /** Rule 5: dueDate and description; originalAmount only on a manual debt with no COMPLETED repayment. */
@@ -89,6 +94,11 @@ public class DebtService {
     public DebtResponse update(UUID userId, Long debtId, UpdateDebtRequest req) {
         Debt debt = load(debtId);
         requireCreditor(debt, userId, "Only the creditor can modify a debt");
+        return applyUpdate(debt, req);
+    }
+
+    private DebtResponse applyUpdate(Debt debt, UpdateDebtRequest req) {
+        Long debtId = debt.getId();
         if (debt.getStatus().isFinal()) {
             throw new InvalidStateException("A " + debt.getStatus() + " debt cannot be modified");
         }
@@ -125,15 +135,46 @@ public class DebtService {
     public DebtResponse cancel(UUID userId, Long debtId) {
         Debt debt = load(debtId);
         requireCreditor(debt, userId, "Only the creditor can cancel a debt");
+        return applyCancel(debt);
+    }
+
+    private DebtResponse applyCancel(Debt debt) {
         if (debt.getStatus().isFinal()) {
             throw new InvalidStateException("The debt is already " + debt.getStatus());
         }
-        if (repaymentRepository.existsByDebtIdAndStatusIn(debtId,
+        if (repaymentRepository.existsByDebtIdAndStatusIn(debt.getId(),
                 List.of(RepaymentStatus.COMPLETED, RepaymentStatus.PENDING))) {
             throw new InvalidStateException("A debt with a completed or pending repayment cannot be cancelled");
         }
         debt.setStatus(DebtStatus.CANCELLED);
         return DebtMapper.toResponse(debt, BigDecimal.ZERO, null);
+    }
+
+    // ---------------------------------------------------------------- Admin
+    // No party check: /api/settlements/admin/** is restricted to ROLE_ADMIN by SecurityConfig.
+    // Rules 5 to 7 (amounts, repayments, final states) still apply.
+
+    /** Every debt of the application, newest first. */
+    @Transactional(readOnly = true)
+    public List<DebtResponse> listAll() {
+        return debtRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt", "id")).stream()
+                .map(d -> DebtMapper.toResponse(d, null, null))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public DebtResponse getAsAdmin(Long debtId) {
+        return withRepayments(load(debtId));
+    }
+
+    @Transactional
+    public DebtResponse updateAsAdmin(Long debtId, UpdateDebtRequest req) {
+        return applyUpdate(load(debtId), req);
+    }
+
+    @Transactional
+    public DebtResponse cancelAsAdmin(Long debtId) {
+        return applyCancel(load(debtId));
     }
 
     /** Rule 2: payable = remaining - sum of PENDING repayments. */

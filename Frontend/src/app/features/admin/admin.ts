@@ -10,7 +10,14 @@ import {
   type AdminKycRequestRecord,
   type AdminUserRecord,
 } from '@app/core/api/admin-api.service';
-import type { GroupMemberRecord, SavingsContributionDto, SavingsGoalDto } from '@app/models';
+import { AdminRecordsApiService } from '@app/core/api/admin-records-api.service';
+import type {
+  DebtDto,
+  GroupMemberRecord,
+  RecurringRuleDto,
+  SavingsContributionDto,
+  SavingsGoalDto,
+} from '@app/models';
 import { SavingsApiService } from '@app/core/api/savings-api.service';
 import { AuthService } from '@app/core/services/auth.service';
 import { AppButtonComponent } from '@app/shared/components/button/button';
@@ -18,8 +25,11 @@ import { AppCardComponent } from '@app/shared/components/card/card';
 import { AppErrorStateComponent } from '@app/shared/components/error-state/error-state';
 import { AppPageHeaderComponent } from '@app/shared/components/page-header/page-header';
 import { AppSkeletonComponent } from '@app/shared/components/skeleton/skeleton';
+import { AdminDebtsComponent } from './admin-debts';
+import { personLabel } from './admin-labels';
+import { AdminRecurringComponent } from './admin-recurring';
 
-type AdminTab = 'users' | 'groups' | 'goals' | 'contributions';
+type AdminTab = 'users' | 'groups' | 'goals' | 'contributions' | 'debts' | 'recurring';
 
 @Component({
   selector: 'app-admin-page',
@@ -27,6 +37,8 @@ type AdminTab = 'users' | 'groups' | 'goals' | 'contributions';
   imports: [
     DatePipe,
     DecimalPipe,
+    AdminDebtsComponent,
+    AdminRecurringComponent,
     AppButtonComponent,
     AppCardComponent,
     AppErrorStateComponent,
@@ -37,7 +49,7 @@ type AdminTab = 'users' | 'groups' | 'goals' | 'contributions';
     <app-page-header
       eyebrow="ADMINISTRATION"
       title="Admin workspace"
-      subtitle="Manage users, households, savings goals, and contributions across SplitPay."
+      subtitle="Manage users, households, savings goals, contributions, debts, and recurring bills across SplitPay."
     >
       <button appButton variant="secondary" type="button" (click)="load()">Refresh data</button>
     </app-page-header>
@@ -77,6 +89,16 @@ type AdminTab = 'users' | 'groups' | 'goals' | 'contributions';
           <strong>{{ contributions().length }}</strong>
           <small>{{ pendingContributions() }} awaiting completion</small>
         </section>
+        <section appCard class="admin-summary">
+          <span>Open debts</span>
+          <strong>{{ debtsError() ? '—' : openDebts() }}</strong>
+          <small>{{ debtsError() ? 'Unavailable' : overdueDebts() + ' overdue' }}</small>
+        </section>
+        <section appCard class="admin-summary">
+          <span>Recurring bills</span>
+          <strong>{{ rulesError() ? '—' : rules().length }}</strong>
+          <small>{{ rulesError() ? 'Unavailable' : activeRules() + ' active' }}</small>
+        </section>
       </div>
 
       <section appCard class="admin-directory">
@@ -115,6 +137,14 @@ type AdminTab = 'users' | 'groups' | 'goals' | 'contributions';
           <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'contributions'"
                   [class.active]="activeTab() === 'contributions'" (click)="selectTab('contributions')">
             Contributions <span>{{ contributions().length }}</span>
+          </button>
+          <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'debts'"
+                  [class.active]="activeTab() === 'debts'" (click)="selectTab('debts')">
+            Debts <span>{{ debtsError() ? '—' : debts().length }}</span>
+          </button>
+          <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'recurring'"
+                  [class.active]="activeTab() === 'recurring'" (click)="selectTab('recurring')">
+            Recurring <span>{{ rulesError() ? '—' : rules().length }}</span>
           </button>
         </div>
 
@@ -247,6 +277,22 @@ type AdminTab = 'users' | 'groups' | 'goals' | 'contributions';
               </tbody>
             </table>
           </div>
+        } @else if (activeTab() === 'debts') {
+          @if (debtsError()) {
+            <app-error-state title="Couldn’t load debts"
+                             message="The settlement service could not be reached. Try again."
+                             (retried)="loadDebts()" />
+          } @else {
+            <app-admin-debts [(debts)]="debts" [users]="users()" [groups]="groups()" [query]="query()" />
+          }
+        } @else if (activeTab() === 'recurring') {
+          @if (rulesError()) {
+            <app-error-state title="Couldn’t load recurring bills"
+                             message="The recurring service could not be reached. Try again."
+                             (retried)="loadRules()" />
+          } @else {
+            <app-admin-recurring [(rules)]="rules" [users]="users()" [groups]="groups()" [query]="query()" />
+          }
         } @else {
           <div class="admin-table-wrap">
             <table class="admin-table">
@@ -271,7 +317,7 @@ type AdminTab = 'users' | 'groups' | 'goals' | 'contributions';
       @if (actionError()) {
         <p class="admin-action-error" role="alert">{{ actionError() }}</p>
       }
-      <p class="admin-footnote">Goal cancellation keeps contribution history. Household changes are limited to names and membership.</p>
+      <p class="admin-footnote">Goal cancellation keeps contribution history. Household changes are limited to names and membership. Debts with a completed or pending repayment can’t be cancelled.</p>
 
       @if (userEditorOpen()) {
         <div class="admin-modal-backdrop" (click)="closeUserEditor()">
@@ -325,6 +371,7 @@ type AdminTab = 'users' | 'groups' | 'goals' | 'contributions';
 })
 export class AdminPage {
   private readonly api = inject(AdminApiService);
+  private readonly records = inject(AdminRecordsApiService);
   private readonly savings = inject(SavingsApiService);
   private readonly auth = inject(AuthService);
 
@@ -338,6 +385,10 @@ export class AdminPage {
   protected readonly groups = signal<AdminGroupRecord[]>([]);
   protected readonly goals = signal<SavingsGoalDto[]>([]);
   protected readonly contributions = signal<SavingsContributionDto[]>([]);
+  protected readonly debts = signal<DebtDto[]>([]);
+  protected readonly debtsError = signal(false);
+  protected readonly rules = signal<RecurringRuleDto[]>([]);
+  protected readonly rulesError = signal(false);
   protected readonly kycQueue = signal<AdminKycRequestRecord[]>([]);
   protected readonly expandedGroupId = signal<string | null>(null);
   protected readonly groupMembers = signal<GroupMemberRecord[]>([]);
@@ -357,6 +408,13 @@ export class AdminPage {
   protected readonly pendingContributions = computed(
     () => this.contributions().filter((item) => item.status === 'PENDING').length,
   );
+  protected readonly openDebts = computed(
+    () => this.debts().filter((debt) => debt.status !== 'SETTLED' && debt.status !== 'CANCELLED').length,
+  );
+  protected readonly overdueDebts = computed(
+    () => this.debts().filter((debt) => debt.status === 'OVERDUE').length,
+  );
+  protected readonly activeRules = computed(() => this.rules().filter((rule) => rule.active).length);
   protected readonly filteredUsers = computed(() => {
     const query = this.query().trim().toLowerCase();
     return this.users().filter((user) =>
@@ -397,6 +455,8 @@ export class AdminPage {
   protected load(): void {
     this.loading.set(true);
     this.error.set(false);
+    this.loadDebts();
+    this.loadRules();
     forkJoin({
       users: this.api.listUsers(),
       groups: this.api.listGroups(),
@@ -416,6 +476,27 @@ export class AdminPage {
         this.error.set(true);
         this.loading.set(false);
       },
+    });
+  }
+
+  /** Loaded apart from the rest, so a stopped service only affects its own tab. */
+  protected loadDebts(): void {
+    this.records.listDebts().subscribe({
+      next: (debts) => {
+        this.debts.set(debts);
+        this.debtsError.set(false);
+      },
+      error: () => this.debtsError.set(true),
+    });
+  }
+
+  protected loadRules(): void {
+    this.records.listRules().subscribe({
+      next: (rules) => {
+        this.rules.set(rules);
+        this.rulesError.set(false);
+      },
+      error: () => this.rulesError.set(true),
     });
   }
 
@@ -663,8 +744,7 @@ export class AdminPage {
   }
 
   protected ownerLabel(userId: string): string {
-    const user = this.users().find((item) => item.id === userId);
-    return user ? `${this.fullName(user)} · ${user.email}` : userId;
+    return personLabel(this.users(), userId);
   }
 
   protected goalName(goalId: string): string {
