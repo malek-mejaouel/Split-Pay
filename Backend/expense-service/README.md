@@ -17,7 +17,8 @@ Base de donnees, au choix :
 
 | Option | Preparation | Commande |
 |---|---|---|
-| MySQL (XAMPP, par defaut) | demarrer MySQL ; la base `expense_db` est creee automatiquement, mot de passe `root` vide | `mvn clean spring-boot:run` |
+| MySQL (Docker, par defaut) | `docker compose -f docker-compose.infra.yml up -d expense-db` a la racine (port hote **3309**) | `mvn clean spring-boot:run` |
+| MySQL (XAMPP) | demarrer MySQL ; la base `expense_db` est creee automatiquement | `mvn clean spring-boot:run "-Dspring-boot.run.arguments=--DB_PORT=3306 --DB_USER=root --DB_PASSWORD="` |
 | PostgreSQL | `CREATE DATABASE expense_db;` puis adapter user/mot de passe dans `application-postgres.properties` | `mvn clean spring-boot:run "-Dspring-boot.run.profiles=postgres"` |
 | H2 (rien a installer) | aucune | `mvn clean spring-boot:run "-Dspring-boot.run.profiles=h2"` |
 

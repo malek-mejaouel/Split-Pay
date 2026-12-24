@@ -135,12 +135,7 @@ function refreshBackendSession(storage: TokenStorageService): Promise<void> {
  * stored with the profile, falling back to the identity when it is unknown.
  */
 function devHeaderValue(url: string, identity: string, storage: TokenStorageService): string {
-  const accountServicePrefixes = [
-    API_PREFIX.accounts,
-    API_PREFIX.groups,
-    API_PREFIX.kyc,
-    API_PREFIX.expenses,
-  ]
+  const accountServicePrefixes = [API_PREFIX.accounts, API_PREFIX.groups, API_PREFIX.kyc]
     .map((prefix) => `${environment.apiUrl}${prefix}`);
   if (accountServicePrefixes.some((prefix) => url.startsWith(prefix))) {
     return identity;
@@ -149,6 +144,10 @@ function devHeaderValue(url: string, identity: string, storage: TokenStorageServ
   // Sending only the UUID would silently downgrade the role.
   const savingsPrefix = `${environment.apiUrl}${API_PREFIX.savings}`;
   if (url.startsWith(savingsPrefix) && storage.user()?.admin) {
+    return identity;
+  }
+  // expense-service relays the header to account-service to check the household members.
+  if (url.startsWith(`${environment.apiUrl}${API_PREFIX.expenses}`)) {
     return identity;
   }
   return storage.user()?.id ?? identity;
