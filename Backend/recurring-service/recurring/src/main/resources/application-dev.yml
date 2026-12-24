@@ -1,0 +1,26 @@
+# Profil de developpement local : tests Swagger sans Keycloak ni Eureka.
+# L'appelant est identifie par l'entete X-Dev-User (dev-alice, ... ou un UUID SplitPay).
+# Activer avec : SPRING_PROFILES_ACTIVE=dev   (ou dev,keycloak pour le flux complet)
+#
+# NOTE : recurring-db (MySQL) est publiee par docker-compose.infra.yml sur le port hote 3308
+# (3306 = MySQL/XAMPP local, 3307 = MariaDB du settlement-service).
+spring:
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3308}/${DB_NAME:recurring_db}?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    username: ${DB_USER:splitpay}
+    password: ${DB_PASSWORD:splitpay_dev_password}
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+
+eureka:
+  client:
+    # Desactive par defaut en dev ; EUREKA_ENABLED=true pour etre joignable via la Gateway.
+    enabled: ${EUREKA_ENABLED:false}
+
+logging:
+  level:
+    tn.esprit.splitpay.recurring: DEBUG

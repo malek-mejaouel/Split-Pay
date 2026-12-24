@@ -12,9 +12,7 @@ import type {
   Expense,
   Group,
   GroupSummary,
-  RecurringCalendarDay,
   RecurringExpense,
-  RecurringSummary,
   RoundUpEntry,
   RoundUpSummary,
   SavingsGoal,
@@ -607,38 +605,6 @@ export const MOCK_RECURRING_EXPENSES: readonly RecurringExpense[] = [
     nextDueDate: null,
   },
 ];
-
-/** Next 7 days strip shown above the recurring list. */
-function buildCalendarStrip(): RecurringCalendarDay[] {
-  const weekdayLetters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-  const dueDays = new Set(
-    MOCK_RECURRING_EXPENSES.filter(
-      (item) => item.status === 'ACTIVE' && item.nextDueDate !== null,
-    ).map((item) => item.nextDueDate),
-  );
-
-  const days: RecurringCalendarDay[] = [];
-  for (let offset = 1; offset <= 7; offset++) {
-    const date = new Date(MOCK_NOW);
-    date.setDate(date.getDate() + offset);
-    const iso = date.toISOString().slice(0, 10);
-    days.push({
-      isoDate: iso,
-      weekday: weekdayLetters[date.getDay()] ?? '',
-      dayOfMonth: date.getDate(),
-      hasDue: dueDays.has(iso),
-      isToday: false,
-    });
-  }
-  return days;
-}
-
-export const MOCK_RECURRING_SUMMARY: RecurringSummary = {
-  next30DaysTotal: 834,
-  activeCount: 3,
-  currency: 'USD',
-  calendar: buildCalendarStrip(),
-};
 
 /* -------------------------------------------------------------------------- */
 /* Savings (Savings service)                                                  */

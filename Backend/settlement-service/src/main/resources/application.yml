@@ -1,0 +1,104 @@
+# settlement-service (MS4) - default profile == production behaviour (Keycloak JWT, Eureka on).
+# Every setting can be overridden by an environment variable; the defaults target a local setup.
+server:
+  port: ${SERVER_PORT:8084}
+
+spring:
+  application:
+    name: settlement-service
+  config:
+    import: optional:configserver:http://localhost:8888
+  # MariaDB: local install on 3306 by default. The "dev" profile defaults to 3307, the
+  # container from Backend/settlement-service/docker-compose.yml.
+  datasource:
+    url: jdbc:mariadb://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:settlement_db}
+    username: ${DB_USER:settlement}
+    password: ${DB_PASSWORD:settlement}
+    driver-class-name: org.mariadb.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update          # validate once schema.sql is the source of truth
+    open-in-view: false
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        acknowledge-mode: auto
+        default-requeue-rejected: false   # after retries, go to DLQ instead of looping
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1000
+          multiplier: 2.0
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Keycloak on host port 8180 (docker-compose.infra.yml). jwk-set-uri is fetched lazily,
+          # so the service still starts when Keycloak is down.
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/splitpay/protocol/openid-connect/certs}
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 5000
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      wallet:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        # A business refusal (422) or a 404 is an answer, not an outage: it must not open the circuit
+        ignore-exceptions:
+          - tn.esprit.splitpay.settlement.exception.TransferRefusedException
+          - tn.esprit.splitpay.settlement.exception.RemoteNotFoundException
+      expense:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        ignore-exceptions:
+          - tn.esprit.splitpay.settlement.exception.RemoteNotFoundException
+      fraud:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+
+# Direct URLs for the remote services. Empty = resolve through Eureka by service name.
+# Set them to http://localhost:9090 to use WireMock while Wallet / Expense are not ready.
+clients:
+  user:
+    url:
+  wallet:
+    url:
+  expense:
+    url:
+  fraud:
+    url:
+    enabled: false        # optional Fraud check before calling Wallet
+
+settlement:
+  default-due-days: 30
+  overdue-cron: "0 0 1 * * *"   # daily at 01:00; use "0 * * * * *" in dev to run every minute
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

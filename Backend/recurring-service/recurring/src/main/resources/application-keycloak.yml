@@ -1,0 +1,9 @@
+# Authentification Keycloak locale, a combiner avec dev : SPRING_PROFILES_ACTIVE=dev,keycloak
+# Active la validation JWT et l'enregistrement Eureka pour le flux complet via la Gateway.
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:true}
+
+logging:
+  level:
+    tn.esprit.splitpay.recurring: INFO

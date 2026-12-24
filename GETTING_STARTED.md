@@ -39,7 +39,7 @@ git pull origin master
 
 ## 3. Télécharger et démarrer les conteneurs Docker
 
-Toute l'infrastructure (bases PostgreSQL, MongoDB, Redis, RabbitMQ, Keycloak, Mailhog) est décrite dans
+Toute l'infrastructure (bases PostgreSQL, MySQL, MongoDB, Redis, RabbitMQ, Keycloak, Mailhog) est décrite dans
 `docker-compose.infra.yml`. La **première** commande télécharge les images automatiquement :
 
 ```bash
@@ -58,7 +58,8 @@ docker compose -f docker-compose.infra.yml ps
 | account-db | 5441 | PostgreSQL account-service |
 | savings-db | 5446 | PostgreSQL savings-service |
 | notification-db | 5448 | PostgreSQL notification-service |
-| wallet-db / settlement-db / recurring-db / fraud-db | 5442 / 5444 / 5445 / 5447 | Bases des autres MS |
+| recurring-db | 3308 | MySQL recurring-service (3306 = XAMPP, 3307 = settlement-service) |
+| wallet-db / settlement-db / fraud-db | 5442 / 5444 / 5447 | Bases des autres MS |
 | expense-db (MongoDB) | 27017 | Base expense-service |
 | redis | 6379 | fraud-service |
 | rabbitmq | 5672 / 15672 | Bus d'événements `splitpay.events` |
@@ -111,7 +112,12 @@ cd "Backend/savings-service/saving service"
 $env:SPRING_PROFILES_ACTIVE="dev,keycloak"
 .\mvnw.cmd spring-boot:run
 
-# 4) API Gateway (en dernier : il lit le registre Eureka)
+# 4) recurring-service (base MySQL sur 3308)
+cd Backend/recurring-service/recurring
+$env:SPRING_PROFILES_ACTIVE="dev,keycloak"
+.\mvnw.cmd spring-boot:run
+
+# 5) API Gateway (en dernier : il lit le registre Eureka)
 cd Backend/api-gateway
 .\mvnw.cmd spring-boot:run
 ```
@@ -121,7 +127,7 @@ cd Backend/api-gateway
 > Sans profil, l'application utilise la configuration « production » (port 5432, secret via variables
 > d'environnement) et échoue au démarrage.
 
-Vérifiez le registre : **http://localhost:8761** doit lister `USER-SERVICE`, `SAVINGS-SERVICE`,
+Vérifiez le registre : **http://localhost:8761** doit lister `USER-SERVICE`, `SAVINGS-SERVICE`, `RECURRING-SERVICE`,
 `API-GATEWAY`.
 
 ---
