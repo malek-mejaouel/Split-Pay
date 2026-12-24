@@ -12,6 +12,7 @@ import { AppErrorStateComponent } from '@app/shared/components/error-state/error
 import { IconComponent } from '@app/shared/components/icon/icon';
 import { AppPageHeaderComponent } from '@app/shared/components/page-header/page-header';
 import { AppSkeletonComponent } from '@app/shared/components/skeleton/skeleton';
+import { HouseholdJoinRequestsComponent } from './household-join-requests';
 
 interface HouseholdTileView {
   id: string;
@@ -40,6 +41,7 @@ interface HouseholdTileView {
     AppSkeletonComponent,
     AppEmptyStateComponent,
     AppErrorStateComponent,
+    HouseholdJoinRequestsComponent,
   ],
   template: `
     <app-page-header
@@ -90,6 +92,8 @@ interface HouseholdTileView {
         </button>
       </div>
     }
+
+    <app-household-join-requests (approved)="load()" />
 
     @if (createOpen()) {
       <div class="modal-backdrop" (click)="closeCreate()">
