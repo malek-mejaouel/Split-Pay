@@ -22,5 +22,6 @@ public record ExpenseRequest(
         @NotBlank(message = "category est obligatoire") @Size(max = 60, message = "category : 60 caracteres maximum") String category,
         @NotNull(message = "expenseDate est obligatoire (format yyyy-MM-dd)") LocalDate expenseDate,
         @NotNull(message = "splitType est obligatoire (EQUAL, PERCENTAGE ou EXACT)") SplitType splitType,
-        Long recurringOccurrenceId) {
+        UUID recurringId,
+        UUID occurrenceId) {
 }

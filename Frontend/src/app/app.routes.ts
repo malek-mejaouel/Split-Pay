@@ -42,6 +42,12 @@ export const routes: Routes = [
           import('./features/groups/group-detail/group-management-detail').then((m) => m.GroupManagementDetailPage),
       },
       {
+        path: 'expenses',
+        title: 'SplitPay · Expenses',
+        loadComponent: () =>
+          import('./features/expenses/expenses').then((m) => m.ExpensesPage),
+      },
+      {
         path: 'debts',
         title: 'SplitPay · Debts',
         loadComponent: () => import('./features/settlements/debts/debts').then((m) => m.DebtsPage),

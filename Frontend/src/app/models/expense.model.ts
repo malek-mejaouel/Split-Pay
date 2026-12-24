@@ -33,7 +33,9 @@ export interface Expense {
   expenseDate: string;
   splitType: SplitType;
   status: ExpenseStatus;
-  recurringOccurrenceId: number | null;
+  /** Recurring rule and due date this expense comes from, when created by recurring-service. */
+  recurringId: string | null;
+  occurrenceId: string | null;
   createdAt: string;
   confirmedAt: string | null;
   allocatedAmount: number;

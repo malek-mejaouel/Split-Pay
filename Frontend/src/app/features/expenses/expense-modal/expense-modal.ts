@@ -24,6 +24,7 @@ import { AppTabsComponent, type TabItem } from '@app/shared/components/tabs/tabs
 import {
   EXPENSE_CATEGORIES,
   SPLIT_LABELS,
+  EXPENSE_CURRENCY,
   categoryOption,
   localIsoDate,
   money,
@@ -82,7 +83,7 @@ const TITLES: Record<Step, string> = {
           @case ('details') {
             <div class="expense-form">
               <label class="amount-input">
-                <span>$</span>
+                <span>{{ currency }}</span>
                 <input
                   type="text"
                   inputmode="decimal"
@@ -186,7 +187,7 @@ const TITLES: Record<Step, string> = {
                       }
                       @case ('EXACT') {
                         <span class="split-entry">
-                          $
+                          {{ currency }}
                           <input
                             type="text"
                             inputmode="decimal"
@@ -287,6 +288,7 @@ export class ExpenseModalComponent {
   protected readonly titles = TITLES;
   protected readonly splitLabels = SPLIT_LABELS;
   protected readonly money = money;
+  protected readonly currency = EXPENSE_CURRENCY;
   protected readonly splitTabs: readonly TabItem<SplitType>[] = [
     { id: 'EQUAL', label: SPLIT_LABELS.EQUAL },
     { id: 'PERCENTAGE', label: SPLIT_LABELS.PERCENTAGE },
@@ -484,7 +486,7 @@ export class ExpenseModalComponent {
       return;
     }
     this.run(this.expenses.confirm(expense.id), () => {
-      this.toast.success('Expense confirmed');
+      this.toast.success('Expense confirmed. Its debts will appear in Debts.');
       this.close();
     });
   }

@@ -44,7 +44,7 @@ avant un virement. Swagger : http://localhost:8084/swagger-ui.html
 - **Appels synchrones (OpenFeign + Resilience4j)** : wallet-service `POST /api/wallets/transfers`,
   expense-service `GET /api/expenses/{id}`, user-service `GET /api/users/me` (JWT → identifiant SplitPay),
   fraud-service (optionnel).
-- **Événements consommés (RabbitMQ)** : `ExpenseSplitConfirmed` (`expense.exchange`),
+- **Événements consommés (RabbitMQ)** : `expense.split.confirmed` (`splitpay.events`, publié par expense-service),
   `WalletTransferCompleted` / `WalletTransferFailed` (`wallet.exchange`) ; files avec dead-letter.
 - **Événements publiés (après commit)** : `DebtPartiallyPaid`, `DebtSettled`, `DebtOverdue` (`settlement.exchange`).
 

@@ -25,7 +25,7 @@ public final class ExpenseMapper {
         return new ExpenseResponse(
                 e.getId(), e.getGroupId(), e.getPayerId(), e.getTitle(), e.getDescription(),
                 e.getAmount(), e.getCategory(), e.getExpenseDate(), e.getSplitType(), e.getStatus(),
-                e.getRecurringOccurrenceId(), e.getCreatedAt(), e.getConfirmedAt(),
+                e.getRecurringId(), e.getOccurrenceId(), e.getCreatedAt(), e.getConfirmedAt(),
                 allocated, e.getAmount().subtract(allocated), shares);
     }
 }

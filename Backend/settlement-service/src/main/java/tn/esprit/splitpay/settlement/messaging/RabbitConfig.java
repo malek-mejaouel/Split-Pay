@@ -17,7 +17,7 @@ import java.util.Map;
 public class RabbitConfig {
 
     public static final String SETTLEMENT_EX = "settlement.exchange";
-    public static final String EXPENSE_EX = "expense.exchange";
+    public static final String EVENTS_EX = "splitpay.events";
     public static final String WALLET_EX = "wallet.exchange";
     public static final String DLX = "settlement.dlx";
     public static final String Q_SPLIT = "settlement.expense-split-confirmed.q";
@@ -31,7 +31,8 @@ public class RabbitConfig {
     public static final String RK_DEBT_OVERDUE = "debt.overdue";
 
     @Bean TopicExchange settlementExchange() { return new TopicExchange(SETTLEMENT_EX); }
-    @Bean TopicExchange expenseExchange()    { return new TopicExchange(EXPENSE_EX); }
+    /** Common exchange of the project, where Expense publishes. */
+    @Bean TopicExchange eventsExchange()     { return new TopicExchange(EVENTS_EX); }
     @Bean TopicExchange walletExchange()     { return new TopicExchange(WALLET_EX); }
     @Bean DirectExchange deadLetterExchange() { return new DirectExchange(DLX); }
 
@@ -45,7 +46,7 @@ public class RabbitConfig {
     @Bean Queue walletDlq() { return QueueBuilder.durable(Q_WALLET + ".dlq").build(); }
 
     @Bean Binding splitBinding() {
-        return BindingBuilder.bind(splitQueue()).to(expenseExchange()).with(RK_SPLIT_CONFIRMED);
+        return BindingBuilder.bind(splitQueue()).to(eventsExchange()).with(RK_SPLIT_CONFIRMED);
     }
     @Bean Binding walletCompletedBinding() {
         return BindingBuilder.bind(walletQueue()).to(walletExchange()).with(RK_TRANSFER_COMPLETED);

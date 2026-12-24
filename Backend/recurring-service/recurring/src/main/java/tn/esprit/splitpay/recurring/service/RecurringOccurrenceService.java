@@ -193,12 +193,20 @@ public class RecurringOccurrenceService {
 
     @Transactional
     public void completeFromExpense(
-            UUID occurrenceId, UUID recurringId, String expenseId) {
+            UUID occurrenceId, UUID recurringId, String expenseId, UUID groupId) {
         if (recurringId == null) {
             LOGGER.warn("Événement expense.created ignoré : recurringId absent");
             return;
         }
         Optional<RecurringExpense> recurringOptional = recurringExpenseRepository.findByIdForUpdate(recurringId);
+        // Les identifiants viennent de l'appelant de POST /api/expenses : une dépense d'un autre
+        // groupe ne doit pas pouvoir solder cette échéance.
+        if (groupId != null && recurringOptional.isPresent()
+                && !groupId.equals(recurringOptional.get().getGroupId())) {
+            LOGGER.warn("Événement expense.created ignoré : le groupe {} n'est pas celui de la règle {}",
+                    groupId, recurringId);
+            return;
+        }
         RecurringOccurrence occurrence = resolveOccurrence(occurrenceId, recurringId, expenseId);
         if (occurrence == null) {
             return;
@@ -243,7 +251,9 @@ public class RecurringOccurrenceService {
 
     private RecurringOccurrence resolveOccurrence(UUID occurrenceId, UUID recurringId, String expenseId) {
         if (occurrenceId != null) {
-            return occurrenceRepository.findById(occurrenceId).orElse(null);
+            // Verrou dès la première lecture : l'événement peut arriver avant la fin du déclenchement,
+            // et une entité lue sans verrou garderait l'ancien état.
+            return occurrenceRepository.findByIdForUpdate(occurrenceId).orElse(null);
         }
         if (expenseId != null && !expenseId.isBlank()) {
             List<RecurringOccurrence> matches = occurrenceRepository.findAllByExpenseId(expenseId);

@@ -79,6 +79,10 @@ public class RabbitConfig {
 
     @Bean
     public MessageConverter jsonMessageConverter() {
-        return new Jackson2JsonMessageConverter();
+        Jackson2JsonMessageConverter converter = new Jackson2JsonMessageConverter();
+        // Ignore la classe Java du producteur (entête __TypeId__), inconnue de ce service :
+        // seul compte le type du paramètre de la méthode @RabbitListener.
+        converter.setAlwaysConvertToInferredType(true);
+        return converter;
     }
 }

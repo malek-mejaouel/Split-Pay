@@ -49,18 +49,9 @@ public class OccurrenceTriggerProcessor {
             throw new ConflictOperationException(
                     "Seules les occurrences PLANNED, CONFIRMED ou FAILED peuvent être déclenchées");
         }
-        java.math.BigDecimal amount =
-                occurrence.getAmount() != null ? occurrence.getAmount() : recurring.getAmount();
         ExpenseCreatedResponse response;
         try {
-            response = expenseGateway.createExpense(new ExpenseRequest(
-                    recurring.getGroupId(),
-                    recurring.getPayerId(),
-                    amount,
-                    recurring.getSplitType(),
-                    recurring.getId(),
-                    occurrence.getId()
-            ), jwtToken);
+            response = expenseGateway.createExpense(ExpenseRequest.from(recurring, occurrence), jwtToken);
             if (response == null || response.expenseId() == null || response.expenseId().isBlank()) {
                 throw new IllegalStateException("Le service des dépenses a renvoyé un identifiant vide");
             }

@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { forkJoin, map, of, switchMap } from 'rxjs';
+import { finalize, forkJoin, map, of, switchMap } from 'rxjs';
 
+import { ExpenseApiService } from '@app/core/api/expense-api.service';
 import { GroupApiService } from '@app/core/api/group-api.service';
 import { RecurringApiService } from '@app/core/api/recurring-api.service';
 import { ToastService } from '@app/core/services/toast.service';
 import { TokenStorageService } from '@app/core/services/token-storage.service';
+import { UiModalService } from '@app/core/services/ui-modal.service';
 import { toUserMessage } from '@app/core/utils/http-error';
 import type {
   GroupSummary,
@@ -86,6 +88,8 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 })
 export class RecurringPage {
   private readonly recurring = inject(RecurringApiService);
+  private readonly expenses = inject(ExpenseApiService);
+  private readonly modals = inject(UiModalService);
   private readonly groupApi = inject(GroupApiService);
   private readonly storage = inject(TokenStorageService);
   private readonly toast = inject(ToastService);
@@ -401,6 +405,34 @@ export class RecurringPage {
       // The error interceptor already shows the reason.
       error: () => undefined,
     });
+  }
+
+  protected readonly triggering = signal(false);
+
+  /** Creates the expense of a due date, then opens it so the payer can split it. */
+  protected createExpense(item: RecurringOccurrenceDto): void {
+    if (this.triggering()) {
+      return;
+    }
+    this.triggering.set(true);
+    this.recurring
+      .triggerOccurrence(item.id)
+      .pipe(
+        switchMap((occurrence) => this.expenses.get(Number(occurrence.expenseId))),
+        finalize(() => this.triggering.set(false)),
+      )
+      .subscribe({
+        next: (expense) => {
+          this.toast.success('Expense created. Now split it.');
+          this.closeOccurrences();
+          this.modals.expensesChanged();
+          this.modals.openExpense({ expense, step: 'split' });
+          // The next due date moves once recurring-service hears about the expense.
+          setTimeout(() => this.load(), 1500);
+        },
+        // The error interceptor already shows the reason.
+        error: () => this.loadOccurrences(item.recurringExpenseId),
+      });
   }
 
   private loadOccurrences(ruleId: string): void {

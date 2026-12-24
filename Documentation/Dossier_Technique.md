@@ -186,7 +186,8 @@ Les consommateurs sont **idempotents** : un `eventId` déjà traité est ignoré
 | `wallet.created` | wallet | walletId, userId | account (mémorise l'état) |
 | `wallet.debited` | wallet | walletId, userId, amount, type | savings (arrondi si `PURCHASE`), fraud |
 | `wallet.credited` | wallet | walletId, userId, amount, type | fraud |
-| `expense.created` | expense | expenseId, groupId, payerId, shares[], recurringId | settlement (crée les dettes), recurring (prochaine échéance) |
+| `expense.created` | expense | expenseId, groupId, payerId, title, amount, recurringId, occurrenceId | recurring (échéance créée, prochaine date) |
+| `expense.split.confirmed` | expense | expenseId, groupId, payerId, title, totalAmount, shares[] | settlement (crée les dettes) |
 | `expense.cancelled` | expense | expenseId | settlement (annule les dettes `UNPAID`) |
 | `debt.created` | settlement | debtId, debtorId, creditorId, amount | notification |
 | `debt.settled` | settlement | debtId, expenseId, debtorId, creditorId, amount | expense (part → `PAID`), fraud, notification |
@@ -204,8 +205,8 @@ Les consommateurs sont **idempotents** : un `eventId` déjà traité est ignoré
 |---|---|---|---|
 | M1 account | → wallet (`by-user`) | `user.registered`, `kyc.validated`, `group.member-added` | `wallet.created` |
 | M2 wallet | → account (`kyc-status`) | `wallet.created`, `wallet.debited`, `wallet.credited` | `user.registered`, `kyc.validated`, `fraud.alert-raised` |
-| M3 expense | → account (`members`) | `expense.created`, `expense.cancelled` | `debt.settled` |
-| M4 settlement | → wallet (`transfers`) | `debt.created`, `debt.settled`, `settlement.failed` | `expense.created`, `expense.cancelled` |
+| M3 expense | → account (`members`) | `expense.created`, `expense.split.confirmed`, `expense.cancelled` | `debt.settled` |
+| M4 settlement | → wallet (`transfers`) | `debt.created`, `debt.settled`, `settlement.failed` | `expense.split.confirmed`, `expense.cancelled` |
 | M5 recurring | → expense (`POST /expenses`) | `recurring.triggered`, `recurring.failed` | `expense.created` |
 | M6 savings | → wallet (`transfers`) | `roundup.saved`, `goal.reached` | `wallet.debited` |
 | M5 + M6 fraud | → account (`users/{id}`) | `fraud.alert-raised` | `wallet.debited`, `wallet.credited`, `debt.settled` |

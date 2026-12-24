@@ -66,6 +66,9 @@ public class ExpenseService {
         Expense expense = new Expense();
         expense.setGroupId(request.groupId());
         applyFields(expense, request);
+        // L'origine recurrente est fixee a la creation, une modification ne la change pas.
+        expense.setRecurringId(request.recurringId());
+        expense.setOccurrenceId(request.occurrenceId());
         expense.setStatus(ExpenseStatus.DRAFT);
 
         Expense saved = expenseRepository.save(expense);
@@ -261,9 +264,6 @@ public class ExpenseService {
         expense.setCategory(request.category().trim());
         expense.setExpenseDate(request.expenseDate());
         expense.setSplitType(request.splitType());
-        if (request.recurringOccurrenceId() != null) {
-            expense.setRecurringOccurrenceId(request.recurringOccurrenceId());
-        }
     }
 
     private void fillShare(ExpenseShare share, Expense expense, ShareRequest request) {

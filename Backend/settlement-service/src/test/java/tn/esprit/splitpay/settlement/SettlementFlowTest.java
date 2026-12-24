@@ -244,7 +244,7 @@ class SettlementFlowTest {
                 new ExpenseDto.ShareDto(uid(3), new BigDecimal("25.000")),
                 new ExpenseDto.ShareDto(uid(4), new BigDecimal("25.000")))));
         var event = new EventEnvelope<>("e-4", "ExpenseSplitConfirmed", Instant.now(), "expense-service",
-                new ExpenseSplitConfirmedPayload("exp-77", GROUP, CREDITOR, new BigDecimal("100.000"), "TND"));
+                new ExpenseSplitConfirmedPayload("exp-77", GROUP, CREDITOR, new BigDecimal("100.000"), "TND", null, null));
 
         listener.onExpenseSplitConfirmed(event);
         listener.onExpenseSplitConfirmed(event);   // duplicate delivery
@@ -258,8 +258,35 @@ class SettlementFlowTest {
     void expenseDownIsRethrownForRetry() {
         when(expenseGateway.getExpenseWithShares("exp-78")).thenThrow(new ServiceUnavailableException("down"));
         var event = new EventEnvelope<>("e-5", "ExpenseSplitConfirmed", Instant.now(), "expense-service",
-                new ExpenseSplitConfirmedPayload("exp-78", GROUP, CREDITOR, BigDecimal.TEN, "TND"));
+                new ExpenseSplitConfirmedPayload("exp-78", GROUP, CREDITOR, BigDecimal.TEN, "TND", null, null));
         assertThatThrownBy(() -> listener.onExpenseSplitConfirmed(event)).isInstanceOf(ServiceUnavailableException.class);
+    }
+
+    /** The exact message expense-service publishes on splitpay.events, read by the real converter. */
+    @Test
+    void debtsFromTheSharesOfTheEvent() throws Exception {
+        String body = """
+                {"eventId":"%s","type":"expense.split.confirmed","occurredAt":"2026-12-24T10:15:30.123Z",
+                 "producer":"expense-service","data":{"expenseId":12,"groupId":"%s","payerId":"%s",
+                 "title":"Courses","totalAmount":100.00,"category":"food","expenseDate":"2026-12-24",
+                 "shares":[{"memberId":"%s","amountDue":60.00},{"memberId":"%s","amountDue":40.00}]}}
+                """.formatted(UUID.randomUUID(), GROUP, CREDITOR, CREDITOR, DEBTOR);
+        EventEnvelope<ExpenseSplitConfirmedPayload> event =
+                json.readValue(body, new com.fasterxml.jackson.core.type.TypeReference<>() { });
+
+        listener.onExpenseSplitConfirmed(event);
+        listener.onExpenseSplitConfirmed(event);   // duplicate delivery
+
+        verifyNoInteractions(expenseGateway);
+        assertThat(debtRepository.findAll()).singleElement().satisfies(debt -> {
+            assertThat(debt.getExpenseId()).isEqualTo("12");
+            assertThat(debt.getGroupId()).isEqualTo(GROUP);
+            assertThat(debt.getCreditorId()).isEqualTo(CREDITOR);
+            assertThat(debt.getDebtorId()).isEqualTo(DEBTOR);
+            assertThat(debt.getOriginalAmount()).isEqualByComparingTo("40");
+            assertThat(debt.getCurrency()).isEqualTo("TND");
+            assertThat(debt.getDescription()).isEqualTo("Courses");
+        });
     }
 
     // ------------------------------------------------------------ Phase 9: overdue

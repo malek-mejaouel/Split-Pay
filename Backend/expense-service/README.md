@@ -90,33 +90,36 @@ Verification active par defaut. Pour tester ce service seul : variable d'environ
 
 ## 5. Communication asynchrone (RabbitMQ)
 
-Convention proposee a l'equipe : exchanges de type **topic**, durables, messages en **JSON**.
+Exchange commun de l'equipe `splitpay.events` (**topic**, durable), messages en **JSON** dans l'enveloppe commune
+`{eventId, type, occurredAt, producer, data}` ou `type` = routing key (Dossier technique, 5.3).
 
 | Sens | Exchange | Routing key | Evenement |
 |---|---|---|---|
-| publie | `expense.exchange` | `expense.created` | `ExpenseCreated` (pour Recurring, Budget) |
-| publie | `expense.exchange` | `expense.split.confirmed` | `ExpenseSplitConfirmed` (pour Settlement) |
+| publie | `splitpay.events` | `expense.created` | `ExpenseCreatedEvent` (pour Recurring : `recurringId`, `occurrenceId`) |
+| publie | `splitpay.events` | `expense.split.confirmed` | `ExpenseSplitConfirmedEvent` (pour Settlement) |
 | consomme | `group.exchange` | `group.archived` | `GroupArchived` (queue `expense.group-archived.queue`) |
 
 Les evenements sont publies **apres le commit** de la base. Si RabbitMQ est eteint, la depense est quand meme enregistree et l'erreur est journalisee.
 
-`ExpenseSplitConfirmed` :
+`expense.split.confirmed` :
 ```json
 {
-  "eventId": "…", "eventType": "ExpenseSplitConfirmed", "occurredAt": "2026-12-10T14:30:00",
-  "expenseId": 12, "groupId": "aaaaaaaa-…", "payerId": "11111111-…", "title": "Courses", "totalAmount": 120.00,
-  "category": "Alimentation", "expenseDate": "2026-12-10",
-  "shares": [ { "memberId": "11111111-…", "amountDue": 30.00 }, { "memberId": "22222222-…", "amountDue": 30.00 } ]
+  "eventId": "…", "type": "expense.split.confirmed", "occurredAt": "2026-12-10T14:30:00Z", "producer": "expense-service",
+  "data": {
+    "expenseId": 12, "groupId": "aaaaaaaa-…", "payerId": "11111111-…", "title": "Courses", "totalAmount": 60.00,
+    "category": "Alimentation", "expenseDate": "2026-12-10",
+    "shares": [ { "memberId": "11111111-…", "amountDue": 30.00 }, { "memberId": "22222222-…", "amountDue": 30.00 } ]
+  }
 }
 ```
-Settlement cree une dette par membre : debiteur = `memberId`, creancier = `payerId`.
+Settlement lit les parts dans l'evenement et cree une dette par membre : debiteur = `memberId`, creancier = `payerId`.
 
 `GroupArchived` attendu (seul `groupId` est lu, les autres champs sont ignores) : `{ "groupId": "<uuid>" }`.
 Apres reception, `POST /api/expenses` pour ce groupe renvoie **409**. Ce service garde les groupes archives dans une table technique `archived_group` (ce n'est pas une entite metier).
 
 ### Tester sans les autres services
 1. Dans http://localhost:15672 -> **Queues** -> *Add a new queue* `test.expense.events`.
-2. Dans **Exchanges** -> `expense.exchange` -> *Bindings* : lier `test.expense.events` avec la cle `expense.#`.
+2. Dans **Exchanges** -> `splitpay.events` -> *Bindings* : lier `test.expense.events` avec la cle `expense.#`.
 3. Creer puis confirmer une depense : les messages apparaissent dans **Queues** -> `test.expense.events` -> *Get messages*.
 4. Pour `GroupArchived` : **Exchanges** -> `group.exchange` -> *Publish message*, routing key `group.archived`, payload `{"groupId": "<uuid>"}`. La console affiche `GroupArchived recu`.
 
@@ -124,7 +127,7 @@ Apres reception, `POST /api/expenses` pour ce groupe renvoie **409**. Ce service
 
 La gateway de l'equipe (`Backend/api-gateway`, port 8080) route deja `/api/expenses/**` vers `lb://EXPENSE-SERVICE`.
 Cote Angular : `core/api/expense-api.service.ts`, `features/expenses/expense-modal` et `features/expenses/group-expenses`
-(page `/households/:id`).
+(pages `/expenses` et `/households/:id`).
 
 Les identifiants `groupId`, `payerId` et `memberId` sont des **UUID**, comme dans account-service.
 Une base `expense_db` creee avec l'ancienne version (colonnes numeriques) doit etre supprimee une fois :
