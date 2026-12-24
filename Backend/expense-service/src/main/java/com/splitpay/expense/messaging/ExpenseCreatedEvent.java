@@ -2,14 +2,14 @@ package com.splitpay.expense.messaging;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.UUID;
 
-/** Evenement metier publie a la creation d'une depense (consomme par Recurring et Budget). Routing key : expense.created */
+/**
+ * Contenu ({@code data}) de l'evenement publie a la creation d'une depense. Routing key : expense.created.
+ * Recurring marque l'echeance {@code occurrenceId} comme creee ; les deux derniers champs sont nuls
+ * pour une depense saisie a la main.
+ */
 public record ExpenseCreatedEvent(
-        String eventId,
-        String eventType,
-        LocalDateTime occurredAt,
         Long expenseId,
         UUID groupId,
         UUID payerId,
@@ -17,5 +17,6 @@ public record ExpenseCreatedEvent(
         BigDecimal amount,
         String category,
         LocalDate expenseDate,
-        Long recurringOccurrenceId) {
+        UUID recurringId,
+        UUID occurrenceId) {
 }

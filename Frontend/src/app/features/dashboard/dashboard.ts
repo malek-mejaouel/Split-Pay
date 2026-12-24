@@ -1,11 +1,22 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { forkJoin, of, switchMap } from 'rxjs';
 
 import { DashboardApiService } from '@app/core/api/dashboard-api.service';
+import { ExpenseApiService } from '@app/core/api/expense-api.service';
+import { GroupApiService } from '@app/core/api/group-api.service';
 import { ClockService } from '@app/core/services/clock.service';
 import { AuthService } from '@app/core/services/auth.service';
 import { UiModalService } from '@app/core/services/ui-modal.service';
-import type { DashboardData } from '@app/models';
+import type { DashboardData, Expense, GroupMember } from '@app/models';
 import { AppActivityItemComponent } from '@app/shared/components/activity-item/activity-item';
 import { AppAvatarStackComponent } from '@app/shared/components/avatar-stack/avatar-stack';
 import { AppButtonComponent } from '@app/shared/components/button/button';
@@ -22,6 +33,7 @@ import {
   monthYear,
   relativeTime,
 } from '@app/shared/utils/date-format';
+import { categoryOption, money as expenseMoney } from '@app/shared/utils/expense-format';
 
 interface ActivityView {
   id: string;
@@ -53,8 +65,9 @@ interface GoalView {
 /**
  * Signed-in home page ("Dashboard" of the Figma export).
  *
- * Every figure, label and relative timestamp is derived from the aggregated
- * `DashboardData` payload — nothing is hardcoded, unlike the React reference.
+ * "Recent activity" shows the real expenses of the user's households
+ * (expense-service). The other cards come from the aggregated `DashboardData`
+ * payload, still mocked while `useMockData` is on.
  */
 @Component({
   selector: 'app-dashboard-page',
@@ -163,7 +176,7 @@ interface GoalView {
                 <span>WHAT’S HAPPENING</span>
                 <h2>Recent activity</h2>
               </div>
-              <button type="button">See all</button>
+              <button type="button" routerLink="/expenses">See all</button>
             </div>
             <div class="activity-list">
               @for (item of activity(); track item.id) {
@@ -175,6 +188,14 @@ interface GoalView {
                   [tone]="item.tone"
                   [time]="item.time"
                 />
+              } @empty {
+                <p class="group-members-empty">
+                  @switch (activityState()) {
+                    @case ('loading') { Loading your expenses… }
+                    @case ('failed') { Couldn’t load your expenses. }
+                    @default { No expenses yet. Add the first one. }
+                  }
+                </p>
               }
             </div>
           </section>
@@ -251,6 +272,8 @@ interface GoalView {
 })
 export class DashboardPage {
   private readonly dashboardApi = inject(DashboardApiService);
+  private readonly expenseApi = inject(ExpenseApiService);
+  private readonly groupApi = inject(GroupApiService);
   private readonly clock = inject(ClockService);
   private readonly auth = inject(AuthService);
   protected readonly modals = inject(UiModalService);
@@ -279,22 +302,8 @@ export class DashboardPage {
     return d ? d.split.owedAmount - d.split.oweAmount : 0;
   });
 
-  protected readonly activity = computed<ActivityView[]>(() => {
-    const d = this.dashboard();
-    if (!d) {
-      return [];
-    }
-    const now = this.now;
-    return d.recentActivity.map((entry) => ({
-      id: entry.id,
-      emoji: entry.emoji,
-      title: entry.title,
-      text: entry.note,
-      amount: this.signed(entry.amount),
-      tone: entry.tone,
-      time: relativeTime(entry.occurredAt, now),
-    }));
-  });
+  protected readonly activity = signal<ActivityView[]>([]);
+  protected readonly activityState = signal<'loading' | 'failed' | 'ready'>('loading');
 
   protected readonly goal = computed<GoalView | null>(() => {
     const goal = this.dashboard()?.primaryGoal;
@@ -330,6 +339,73 @@ export class DashboardPage {
 
   constructor() {
     this.load();
+
+    // Reloads after every save in the expense overlay.
+    effect((onCleanup) => {
+      this.modals.expensesVersion();
+      // untracked: the HTTP interceptors read the session signals.
+      const request = untracked(() => this.loadActivity());
+      onCleanup(() => request.unsubscribe());
+    });
+  }
+
+  /** Latest expenses across the user's households. */
+  private loadActivity() {
+    return this.groupApi
+      .list()
+      .pipe(
+        switchMap((groups) =>
+          groups.length === 0
+            ? of([])
+            : forkJoin(
+                groups.map((group) =>
+                  forkJoin({
+                    group: of(group.name),
+                    expenses: this.expenseApi.listByGroup(group.id),
+                    members: this.groupApi.members(group.id),
+                  }),
+                ),
+              ),
+        ),
+      )
+      .subscribe({
+        next: (households) => {
+          this.activity.set(
+            households
+              .flatMap(({ group, expenses, members }) =>
+                expenses.map((expense) => ({ expense, group, members })),
+              )
+              .sort((a, b) => b.expense.createdAt.localeCompare(a.expense.createdAt))
+              .slice(0, 5)
+              .map(({ expense, group, members }) => this.toActivity(expense, group, members)),
+          );
+          this.activityState.set('ready');
+        },
+        error: () => {
+          this.activity.set([]);
+          this.activityState.set('failed');
+        },
+      });
+  }
+
+  /** Amount shown: what the others owe you when you paid, else your own share. */
+  private toActivity(expense: Expense, group: string, members: GroupMember[]): ActivityView {
+    const payer = members.find((member) => member.userId === expense.payerId);
+    const myShare =
+      expense.shares.find((share) => members.some((m) => m.you && m.userId === share.memberId))
+        ?.amountDue ?? 0;
+    const net = payer?.you ? expense.amount - myShare : -myShare;
+    const split = expense.shares.length > 0;
+    const sign = net < 0 ? '\u2212' : '+';
+    return {
+      id: `${expense.id}`,
+      emoji: categoryOption(expense.category).emoji,
+      title: expense.title,
+      text: `${payer?.you ? 'You' : (payer?.fullName ?? 'Former member')} paid · ${group}`,
+      amount: split && net !== 0 ? `${sign}${expenseMoney(Math.abs(net))}` : expenseMoney(expense.amount),
+      tone: !split || net === 0 ? 'neutral' : net > 0 ? 'positive' : 'negative',
+      time: relativeTime(expense.createdAt, new Date()),
+    };
   }
 
   protected load(): void {
@@ -370,13 +446,5 @@ export class DashboardPage {
       return 'You owe';
     }
     return 'All settled';
-  }
-
-  private signed(value: number | null): string {
-    if (value === null) {
-      return '';
-    }
-    const sign = value < 0 ? '\u2212' : '+';
-    return `${sign}${this.money(Math.abs(value))}`;
   }
 }

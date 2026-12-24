@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class RabbitConfig {
 
-    /** Evenements publies par Expense Service. */
+    /** Evenements publies par Expense Service sur l'exchange commun {@code splitpay.events}. */
     public static final String RK_EXPENSE_CREATED = "expense.created";
     public static final String RK_EXPENSE_SPLIT_CONFIRMED = "expense.split.confirmed";
 
@@ -26,7 +26,7 @@ public class RabbitConfig {
     public static final String GROUP_ARCHIVED_QUEUE = "expense.group-archived.queue";
 
     @Bean
-    public TopicExchange expenseExchange(@Value("${app.rabbit.expense-exchange:expense.exchange}") String name) {
+    public TopicExchange splitpayEventsExchange(@Value("${app.rabbit.events-exchange:splitpay.events}") String name) {
         return new TopicExchange(name, true, false);
     }
 

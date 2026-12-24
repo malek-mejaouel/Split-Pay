@@ -60,7 +60,7 @@ docker compose -f docker-compose.infra.yml ps
 | notification-db | 5448 | PostgreSQL notification-service |
 | recurring-db | 3308 | MySQL recurring-service (3306 = XAMPP, 3307 = settlement-service) |
 | wallet-db / settlement-db / fraud-db | 5442 / 5444 / 5447 | Bases des autres MS |
-| expense-db (MongoDB) | 27017 | Base expense-service |
+| expense-db | 3309 | MySQL expense-service |
 | redis | 6379 | fraud-service |
 | rabbitmq | 5672 / 15672 | Bus d'événements `splitpay.events` |
 | keycloak | 8180 | Authentification (OIDC/JWT) |

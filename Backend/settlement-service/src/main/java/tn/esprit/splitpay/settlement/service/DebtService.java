@@ -212,15 +212,19 @@ public class DebtService {
     // ---------------------------------------------------------------- From Expense
 
     /**
-     * ExpenseSplitConfirmed: fetch the shares from Expense (no DB transaction held during the remote call),
-     * then save one Debt per share where memberId != payerId, all in one transaction. Idempotent.
+     * ExpenseSplitConfirmed: take the shares from the event. Expense only shows an expense to the members of
+     * its group and a listener has no user identity, so it is called only when the event carries no shares
+     * (no DB transaction held during the remote call). Then save one Debt per share where memberId != payerId, all in one transaction. Idempotent.
      */
     public int createDebtsFromExpense(ExpenseSplitConfirmedPayload event) {
         if (debtRepository.existsByExpenseId(event.expenseId())) {
             log.info("Debts for expense {} already exist, ignoring duplicate event", event.expenseId());
             return 0;
         }
-        ExpenseDto expense = expenseGateway.getExpenseWithShares(event.expenseId());
+        ExpenseDto expense = event.shares() != null && !event.shares().isEmpty()
+                ? new ExpenseDto(event.expenseId(), event.groupId(), event.payerId(), event.title(),
+                        event.totalAmount(), event.currency(), null, event.shares())
+                : expenseGateway.getExpenseWithShares(event.expenseId());
         if (expense.shares() == null || expense.shares().isEmpty()) {
             throw new BadRequestException("Expense " + event.expenseId() + " has no shares");
         }

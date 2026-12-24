@@ -11,12 +11,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 
 /**
- * Publie les evenements metier APRES le commit de la transaction : on n'annonce jamais une depense
+ * Publie les evenements metier sur {@code splitpay.events}, dans l'enveloppe commune, APRES le commit de la transaction : on n'annonce jamais une depense
  * qui n'a pas ete enregistree. Si RabbitMQ est indisponible, l'erreur est journalisee sans annuler la depense.
  */
 @Component
@@ -28,16 +26,16 @@ public class ExpenseEventPublisher {
     private final String exchange;
 
     public ExpenseEventPublisher(RabbitTemplate rabbitTemplate,
-                                 @Value("${app.rabbit.expense-exchange:expense.exchange}") String exchange) {
+                                 @Value("${app.rabbit.events-exchange:splitpay.events}") String exchange) {
         this.rabbitTemplate = rabbitTemplate;
         this.exchange = exchange;
     }
 
     public void publishExpenseCreated(Expense e) {
         ExpenseCreatedEvent event = new ExpenseCreatedEvent(
-                UUID.randomUUID().toString(), "ExpenseCreated", LocalDateTime.now(),
                 e.getId(), e.getGroupId(), e.getPayerId(), e.getTitle(), e.getAmount(),
-                e.getCategory(), e.getExpenseDate(), e.getRecurringOccurrenceId());
+                e.getCategory(), e.getExpenseDate(),
+                e.getRecurringId(), e.getOccurrenceId());
         sendAfterCommit(RabbitConfig.RK_EXPENSE_CREATED, event);
     }
 
@@ -46,13 +44,13 @@ public class ExpenseEventPublisher {
                 .map((ExpenseShare s) -> new ExpenseSplitConfirmedEvent.Share(s.getMemberId(), s.getAmountDue()))
                 .toList();
         ExpenseSplitConfirmedEvent event = new ExpenseSplitConfirmedEvent(
-                UUID.randomUUID().toString(), "ExpenseSplitConfirmed", LocalDateTime.now(),
                 e.getId(), e.getGroupId(), e.getPayerId(), e.getTitle(), e.getAmount(),
                 e.getCategory(), e.getExpenseDate(), shares);
         sendAfterCommit(RabbitConfig.RK_EXPENSE_SPLIT_CONFIRMED, event);
     }
 
-    private void sendAfterCommit(String routingKey, Object event) {
+    private void sendAfterCommit(String routingKey, Object data) {
+        EventEnvelope<Object> event = EventEnvelope.of(routingKey, data);
         Runnable send = () -> {
             try {
                 rabbitTemplate.convertAndSend(exchange, routingKey, event);

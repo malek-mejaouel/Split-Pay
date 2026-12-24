@@ -14,6 +14,7 @@ export const EXPENSE_CATEGORIES: readonly ExpenseCategoryOption[] = [
   { value: 'home', emoji: '🏡', label: 'Home' },
   { value: 'utilities', emoji: '⚡', label: 'Utilities' },
   { value: 'transport', emoji: '🚌', label: 'Transport' },
+  { value: 'recurring', emoji: '🔁', label: 'Recurring' },
   { value: 'other', emoji: '🧾', label: 'Other' },
 ];
 
@@ -40,11 +41,15 @@ export const STATUS_VIEWS: Record<ExpenseStatus, { label: string; tone: TagTone 
   CONFIRMED: { label: 'CONFIRMED', tone: 'green' },
 };
 
+/** Expense-service has no currency field; settlement-service records its debts in TND. */
+export const EXPENSE_CURRENCY = 'TND';
+
 export function money(value: number): string {
-  return `$${value.toLocaleString('en-US', {
+  const amount = value.toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })}`;
+  });
+  return `${amount} ${EXPENSE_CURRENCY}`;
 }
 
 /**

@@ -60,9 +60,12 @@ public class Expense {
     @Column(nullable = false, length = 20)
     private ExpenseStatus status;
 
-    /** Echeance recurrente a l'origine de cette depense (reference externe vers Recurring Service), optionnel. */
-    @Column(name = "recurring_occurrence_id")
-    private Long recurringOccurrenceId;
+    /** Regle et echeance recurrentes a l'origine de cette depense (references externes vers Recurring Service), optionnel. */
+    @Column(name = "recurring_id")
+    private UUID recurringId;
+
+    @Column(name = "occurrence_id")
+    private UUID occurrenceId;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -107,8 +110,10 @@ public class Expense {
     public void setSplitType(SplitType splitType) { this.splitType = splitType; }
     public ExpenseStatus getStatus() { return status; }
     public void setStatus(ExpenseStatus status) { this.status = status; }
-    public Long getRecurringOccurrenceId() { return recurringOccurrenceId; }
-    public void setRecurringOccurrenceId(Long recurringOccurrenceId) { this.recurringOccurrenceId = recurringOccurrenceId; }
+    public UUID getRecurringId() { return recurringId; }
+    public void setRecurringId(UUID recurringId) { this.recurringId = recurringId; }
+    public UUID getOccurrenceId() { return occurrenceId; }
+    public void setOccurrenceId(UUID occurrenceId) { this.occurrenceId = occurrenceId; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public LocalDateTime getConfirmedAt() { return confirmedAt; }

@@ -84,18 +84,31 @@ class RecurringOccurrenceServiceTest {
         occurrence.setScheduledDate(recurring.getNextDueDate());
         occurrence.setStatus(OccurrenceStatus.CONFIRMED);
         when(recurringRepository.findByIdForUpdate(recurring.getId())).thenReturn(Optional.of(recurring));
-        when(occurrenceRepository.findById(occurrence.getId())).thenReturn(Optional.of(occurrence));
         when(occurrenceRepository.findByIdForUpdate(occurrence.getId())).thenReturn(Optional.of(occurrence));
 
         RecurringOccurrenceService service = service(
                 occurrenceRepository, recurringRepository, mock(RecurringEventPublisher.class));
-        service.completeFromExpense(occurrence.getId(), recurring.getId(), "expense-1");
-        service.completeFromExpense(occurrence.getId(), recurring.getId(), "expense-1");
+        service.completeFromExpense(occurrence.getId(), recurring.getId(), "expense-1", recurring.getGroupId());
+        service.completeFromExpense(occurrence.getId(), recurring.getId(), "expense-1", recurring.getGroupId());
 
         org.junit.jupiter.api.Assertions.assertEquals(OccurrenceStatus.CREATED, occurrence.getStatus());
         org.junit.jupiter.api.Assertions.assertEquals("expense-1", occurrence.getExpenseId());
         org.junit.jupiter.api.Assertions.assertEquals(LocalDate.of(2025, 2, 28), recurring.getNextDueDate());
         verify(recurringRepository, times(1)).save(recurring);
+    }
+
+    @Test
+    void ignoresAnExpenseOfAnotherGroup() {
+        RecurringOccurrenceRepository occurrenceRepository = mock(RecurringOccurrenceRepository.class);
+        RecurringExpenseRepository recurringRepository = mock(RecurringExpenseRepository.class);
+        RecurringExpense recurring = recurring();
+        when(recurringRepository.findByIdForUpdate(recurring.getId())).thenReturn(Optional.of(recurring));
+
+        service(occurrenceRepository, recurringRepository, mock(RecurringEventPublisher.class))
+                .completeFromExpense(UUID.randomUUID(), recurring.getId(), "expense-1", UUID.randomUUID());
+
+        org.mockito.Mockito.verifyNoInteractions(occurrenceRepository);
+        verify(recurringRepository, never()).save(any());
     }
 
     private RecurringExpense recurring() {

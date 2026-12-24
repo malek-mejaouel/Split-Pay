@@ -1,15 +1,12 @@
 package tn.esprit.splitpay.recurring.messaging;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import tn.esprit.splitpay.recurring.service.RecurringOccurrenceService;
 
-import java.io.IOException;
 import java.util.UUID;
 
 /**
@@ -20,27 +17,26 @@ import java.util.UUID;
 @Component
 public class RecurringEventListener {
     private static final Logger LOGGER = LoggerFactory.getLogger(RecurringEventListener.class);
-    private final ObjectMapper objectMapper;
     private final RecurringOccurrenceService occurrenceService;
 
-    public RecurringEventListener(ObjectMapper objectMapper, RecurringOccurrenceService occurrenceService) {
-        this.objectMapper = objectMapper;
+    public RecurringEventListener(RecurringOccurrenceService occurrenceService) {
         this.occurrenceService = occurrenceService;
     }
 
     @RabbitListener(queues = "${recurring.rabbitmq.queue:recurring.queue}")
-    public void handleExpenseCreated(Message message) throws IOException {
-        JsonNode event = objectMapper.readTree(message.getBody());
+    public void handleExpenseCreated(JsonNode event) {
         JsonNode data = event.path("data").isObject() ? event.path("data") : event;
         UUID recurringId = optionalUuid(data, "recurringId");
         if (recurringId == null) {
-            LOGGER.warn("Événement expense.created ignoré : recurringId absent");
+            // Cas normal : dépense saisie à la main, sans règle récurrente.
+            LOGGER.debug("Événement expense.created ignoré : recurringId absent");
             return;
         }
         occurrenceService.completeFromExpense(
                 optionalUuid(data, "occurrenceId"),
                 recurringId,
-                optionalText(data, "expenseId"));
+                optionalText(data, "expenseId"),
+                optionalUuid(data, "groupId"));
     }
 
     private UUID optionalUuid(JsonNode node, String field) {

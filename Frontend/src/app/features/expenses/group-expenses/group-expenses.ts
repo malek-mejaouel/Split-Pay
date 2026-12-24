@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { type Observable, finalize, forkJoin } from 'rxjs';
 
 import { ExpenseApiService } from '@app/core/api/expense-api.service';
@@ -34,6 +35,7 @@ import { AppSkeletonComponent } from '@app/shared/components/skeleton/skeleton';
 import { AppTagComponent } from '@app/shared/components/tag/tag';
 import {
   EXPENSE_CATEGORIES,
+  EXPENSE_CURRENCY,
   SPLIT_LABELS,
   STATUS_VIEWS,
   categoryOption,
@@ -56,6 +58,7 @@ interface Stats {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
+    RouterLink,
     DatePipe,
     AppAvatarComponent,
     AppButtonComponent,
@@ -190,7 +193,7 @@ interface Stats {
                           @if (expense.splitType === 'PERCENTAGE') {
                             <label><input formControlName="percentage" inputmode="decimal" aria-label="Percentage" /> %</label>
                           }
-                          <label>$ <input formControlName="amountDue" inputmode="decimal" aria-label="Amount" /></label>
+                          <label>{{ currency }} <input formControlName="amountDue" inputmode="decimal" aria-label="Amount" /></label>
                           <button appButton type="submit" [disabled]="busy() || !shareInput(expense)">Save</button>
                           <button appButton variant="ghost" (click)="editingShare.set(null)">Cancel</button>
                         </form>
@@ -233,7 +236,7 @@ interface Stats {
                         @if (expense.splitType === 'PERCENTAGE') {
                           <label><input formControlName="percentage" inputmode="decimal" aria-label="Percentage" /> %</label>
                         }
-                        <label>$ <input formControlName="amountDue" inputmode="decimal" aria-label="Amount" /></label>
+                        <label>{{ currency }} <input formControlName="amountDue" inputmode="decimal" aria-label="Amount" /></label>
                         <button appButton type="submit" [disabled]="busy() || !shareInput(expense)">Add</button>
                         <button appButton variant="ghost" (click)="editingShare.set(null)">Cancel</button>
                       </form>
@@ -273,6 +276,10 @@ interface Stats {
                         </button>
                       }
                     </div>
+                  } @else {
+                    <div class="expense-actions">
+                      <a class="button button-secondary" routerLink="/debts">See debts</a>
+                    </div>
                   }
                 </div>
               }
@@ -303,6 +310,7 @@ export class GroupExpensesComponent {
   private readonly builder = inject(FormBuilder).nonNullable;
 
   protected readonly money = money;
+  protected readonly currency = EXPENSE_CURRENCY;
   protected readonly category = categoryOption;
   protected readonly splitLabels = SPLIT_LABELS;
   protected readonly statuses = STATUS_VIEWS;
@@ -441,7 +449,7 @@ export class GroupExpensesComponent {
   }
 
   protected confirm(expense: Expense): void {
-    this.run(this.api.confirm(expense.id), 'Expense confirmed');
+    this.run(this.api.confirm(expense.id), 'Expense confirmed. Its debts will appear in Debts.');
   }
 
   protected remove(expense: Expense): void {

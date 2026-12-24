@@ -82,6 +82,14 @@ export class RecurringApiService {
     return this.http.post<RecurringOccurrenceDto>(`${this.base}/occurrences/${id}/cancel`, {});
   }
 
+  /**
+   * `POST /api/recurring/occurrences/{id}/trigger` — creates the expense of this
+   * due date. `CREATED` follows once recurring-service hears `expense.created`.
+   */
+  triggerOccurrence(id: string): Observable<RecurringOccurrenceDto> {
+    return this.http.post<RecurringOccurrenceDto>(`${this.base}/occurrences/${id}/trigger`, {});
+  }
+
   /** Follows the pagination until the last page. */
   private all<T>(url: string, filters: Record<string, string> = {}): Observable<T[]> {
     const page = (index: number) =>
