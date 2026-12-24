@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, shareReplay } from 'rxjs';
 
 import { GroupApiService } from '@app/core/api/group-api.service';
+import { TokenStorageService } from '@app/core/services/token-storage.service';
 import type { GroupMember } from '@app/models';
 
 /** A person shown next to a debt: from the household members, or a short id fallback. */
@@ -15,21 +16,27 @@ export interface DebtPerson {
 
 /**
  * The settlement-service only stores user ids; names come from the household members
- * (account-service `GET /api/groups/{id}/members`). Members are cached per household.
+ * (account-service `GET /api/groups/{id}/members`). Members are cached per household
+ * and per signed-in user, so one account never sees names loaded by another.
  */
 @Injectable({ providedIn: 'root' })
 export class SettlementPeopleService {
   private readonly groups = inject(GroupApiService);
+  private readonly storage = inject(TokenStorageService);
   private readonly cache = new Map<string, Observable<GroupMember[]>>();
 
   members(groupId: string): Observable<GroupMember[]> {
-    let members = this.cache.get(groupId);
+    const key = `${this.storage.user()?.id ?? ''}:${groupId}`;
+    let members = this.cache.get(key);
     if (!members) {
       members = this.groups.members(groupId).pipe(
-        catchError(() => of<GroupMember[]>([])),
+        catchError(() => {
+          this.cache.delete(key); // retry next time instead of remembering the failure
+          return of<GroupMember[]>([]);
+        }),
         shareReplay(1),
       );
-      this.cache.set(groupId, members);
+      this.cache.set(key, members);
     }
     return members;
   }

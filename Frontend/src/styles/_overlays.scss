@@ -460,12 +460,6 @@
   .member-balances {
     grid-template-columns: repeat(2, 1fr);
   }
-  .recurring-row {
-    grid-template-columns: auto 1.5fr 1fr auto auto;
-  }
-  .recurring-row > div:nth-of-type(2) {
-    display: none;
-  }
   .component-showcase {
     grid-template-columns: 1fr;
   }
@@ -691,14 +685,6 @@
   }
   .calendar-strip > span {
     width: 35px;
-  }
-  .recurring-row {
-    grid-template-columns: auto 1fr auto auto;
-  }
-  .recurring-row > div:nth-of-type(2),
-  .recurring-row > div:nth-of-type(3),
-  .recurring-row > .tag {
-    display: none;
   }
   .goal-main-head {
     align-items: flex-start;

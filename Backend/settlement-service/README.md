@@ -67,7 +67,7 @@ $env:EUREKA_ENABLED="true"                # pour être joignable via la Gateway
 | Profil | Rôle |
 |---|---|
 | *(aucun)* / `keycloak` | JWT Keycloak, Eureka activé |
-| `dev` | Identité via `X-Dev-User`, Eureka désactivé sauf `EUREKA_ENABLED=true` |
+| `dev` | Identité via `X-Dev-User` (un JWT Keycloak présent dans la requête reste prioritaire), Eureka désactivé sauf `EUREKA_ENABLED=true` |
 | `stubs` | Wallet simulé : répond 202 puis publie `WalletTransferCompleted` (refus 422 au-delà de 1000) |
 | `local` | Base H2 fichier au lieu de MariaDB (sans installation) |
 
