@@ -5,6 +5,10 @@ interface GatewayErrorBody {
   message?: unknown;
   error?: unknown;
   details?: unknown;
+  /** RFC 7807 `ProblemDetail` (expense-service). */
+  detail?: unknown;
+  /** Field name → message, sent by expense-service on a validation error. */
+  errors?: unknown;
 }
 
 function extractServerMessage(error: HttpErrorResponse): string | null {
@@ -14,7 +18,10 @@ function extractServerMessage(error: HttpErrorResponse): string | null {
   }
   if (typeof payload === 'object' && payload !== null) {
     const body = payload as GatewayErrorBody;
-    for (const candidate of [body.message, body.error, body.details]) {
+    const fieldErrors = typeof body.errors === 'object' && body.errors !== null
+      ? Object.values(body.errors).filter((item) => typeof item === 'string').join(' · ')
+      : null;
+    for (const candidate of [fieldErrors, body.message, body.detail, body.error, body.details]) {
       if (typeof candidate === 'string' && candidate.trim().length > 0) {
         return candidate;
       }

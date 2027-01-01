@@ -1,0 +1,18 @@
+# Local development profile, same meaning as in the other services: no Keycloak, the caller is
+# identified by the X-Dev-User header (seeded name such as dev-alice, or a SplitPay user UUID).
+# Activate with SPRING_PROFILES_ACTIVE=dev   (add "stubs" while wallet-service does not exist).
+spring:
+  datasource:
+    # MariaDB container from Backend/settlement-service/docker-compose.yml, published on host port 3307.
+    # Set DB_PORT=3306 to use a local MariaDB install instead.
+    url: jdbc:mariadb://${DB_HOST:localhost}:${DB_PORT:3307}/${DB_NAME:settlement_db}
+
+eureka:
+  client:
+    # Off for standalone Swagger testing. To be reachable through the API Gateway:
+    #   $env:EUREKA_ENABLED="true"
+    enabled: ${EUREKA_ENABLED:false}
+
+logging:
+  level:
+    tn.esprit.splitpay.settlement: DEBUG

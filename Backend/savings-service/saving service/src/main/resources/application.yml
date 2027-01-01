@@ -50,6 +50,12 @@ spring:
           jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/splitpay/protocol/openid-connect/certs}
 
   cloud:
+    circuitbreaker:
+      bulkhead:
+        resilience4j:
+          # Le bulkhead (actif par defaut) execute les appels Feign dans son propre pool et ignore
+          # l'executeur de ResilienceConfig : le JWT n'etait plus relaye au user-service (401).
+          enabled: false
     openfeign:
       circuitbreaker:
         enabled: true

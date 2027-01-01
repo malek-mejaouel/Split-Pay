@@ -1,0 +1,416 @@
+<app-page-header
+  eyebrow="SET IT & SPLIT IT"
+  title="Recurring expenses"
+  subtitle="Your regular bills, planned and shared with your households."
+>
+  @if (groups().length > 0) {
+    <button appButton icon="plus" (click)="openCreate()">New recurring expense</button>
+  }
+</app-page-header>
+
+@if (loading()) {
+  <app-skeleton />
+} @else if (error()) {
+  <app-error-state
+    title="We couldn’t load your recurring expenses"
+    message="Nothing has been charged. Try again."
+    [retryable]="true"
+    (retried)="load()"
+  />
+} @else if (groups().length === 0) {
+  <section appCard class="savings-panel">
+    <app-empty-state
+      emoji="🏠"
+      title="Join a household first"
+      message="Recurring expenses are shared with a household. Create or join one to get started."
+    />
+    <p class="recurring-link"><a routerLink="/households">Go to households</a></p>
+  </section>
+} @else {
+  <section appCard class="recurring-summary">
+    <div>
+      <span>NEXT 30 DAYS</span>
+      <strong>{{ next30Days() }}</strong>
+      <p>
+        Total of {{ activeCount() }} active recurring
+        {{ activeCount() === 1 ? 'expense' : 'expenses' }}
+      </p>
+    </div>
+    <div class="calendar-strip">
+      @for (day of calendar(); track day.iso) {
+        <span [class.active]="day.due">
+          <small>{{ day.weekday }}</small>
+          {{ day.day }}
+          @if (day.due) {
+            <i></i>
+          }
+        </span>
+      }
+    </div>
+  </section>
+
+  <section appCard class="savings-toolbar">
+    <label class="savings-search">
+      <app-icon name="search" [size]="18" />
+      <input
+        type="search"
+        placeholder="Search by title…"
+        aria-label="Search by title"
+        [value]="search()"
+        (input)="search.set(value($event))"
+      />
+    </label>
+    <label class="savings-field">
+      <span>Household</span>
+      <select [value]="groupFilter()" (change)="groupFilter.set(value($event))">
+        <option value="ALL">All households</option>
+        @for (group of groups(); track group.id) {
+          <option [value]="group.id">{{ group.name }}</option>
+        }
+      </select>
+    </label>
+    <label class="savings-field">
+      <span>Status</span>
+      <select [value]="statusFilter()" (change)="onStatusFilter($event)">
+        <option value="ALL">All</option>
+        <option value="ACTIVE">Active</option>
+        <option value="PAUSED">Paused</option>
+      </select>
+    </label>
+  </section>
+
+  <section appCard class="savings-panel recurring-panel">
+    @if (rules().length === 0) {
+      <app-empty-state
+        emoji="🔁"
+        title="No recurring expenses yet"
+        message="Add your rent, internet or any bill that comes back regularly."
+        actionLabel="New recurring expense"
+        (actioned)="openCreate()"
+      />
+    } @else if (visibleRules().length === 0) {
+      <app-empty-state emoji="🔎" title="Nothing matches" message="Try clearing the filters." />
+    } @else {
+      <div class="savings-list">
+        <div class="savings-list-head">
+          <span>Expense</span>
+          <span>Frequency</span>
+          <span>Amount</span>
+          <span>Next due</span>
+          <span>Active</span>
+          <span class="savings-col-actions">Actions</span>
+        </div>
+
+        @for (rule of visibleRules(); track rule.id) {
+          <article class="savings-row">
+            <div class="savings-goal">
+              <strong>{{ rule.title }}</strong>
+              <small>{{ groupName(rule) }}{{ rule.description ? ' · ' + rule.description : '' }}</small>
+            </div>
+            <div class="savings-goal">
+              <strong>{{ frequencyLabel(rule) }}</strong>
+            </div>
+            <div class="savings-goal">
+              <strong>{{ money(rule.amount, rule.currency) }}</strong>
+              <small>{{ splitLabel(rule) }}</small>
+            </div>
+            <div><span appTag [tone]="tagTone(rule)">{{ tagLabel(rule) }}</span></div>
+
+            @if (isPayer(rule)) {
+              <div>
+                <button
+                  appSwitch
+                  [checked]="rule.active"
+                  (checkedChange)="toggle(rule, $event)"
+                ></button>
+              </div>
+              <div class="savings-actions">
+                <button
+                  appButton
+                  variant="ghost"
+                  icon="calendar"
+                  aria-label="Due dates"
+                  title="Due dates"
+                  (click)="openOccurrences(rule)"
+                ></button>
+                <button
+                  appButton
+                  variant="ghost"
+                  icon="edit"
+                  aria-label="Edit"
+                  title="Edit"
+                  (click)="openEdit(rule)"
+                ></button>
+                <button
+                  appButton
+                  variant="ghost"
+                  icon="close"
+                  aria-label="Delete"
+                  title="Delete"
+                  (click)="confirmDelete.set(rule)"
+                ></button>
+              </div>
+            } @else {
+              <small class="recurring-readonly">Managed by another member</small>
+            }
+          </article>
+        }
+      </div>
+    }
+  </section>
+}
+
+<!-- Create / edit -->
+@if (formOpen()) {
+  <app-modal (closed)="closeForm()">
+    <form [formGroup]="form" (ngSubmit)="submitForm()">
+      <div class="modal-head">
+        <div>
+          <span>{{ editing() ? 'EDIT RECURRING EXPENSE' : 'NEW RECURRING EXPENSE' }}</span>
+          <h2>{{ editing() ? 'Update this expense' : 'Add a recurring expense' }}</h2>
+        </div>
+        <button type="button" aria-label="Close" (click)="closeForm()">
+          <app-icon name="close" />
+        </button>
+      </div>
+
+      <div class="expense-form">
+        <label>
+          Title
+          <input
+            appInput
+            type="text"
+            formControlName="title"
+            placeholder="Rent"
+            [invalid]="invalid('title')"
+          />
+          @if (invalid('title')) {
+            <small class="validation">Between 3 and 100 characters.</small>
+          }
+        </label>
+
+        <label>
+          Description
+          <input
+            appInput
+            type="text"
+            formControlName="description"
+            placeholder="Optional note"
+            [invalid]="invalid('description')"
+          />
+          @if (invalid('description')) {
+            <small class="validation">255 characters at most.</small>
+          }
+        </label>
+
+        <div class="form-grid">
+          <label>
+            Amount
+            <input
+              appInput
+              type="number"
+              min="0.01"
+              step="0.01"
+              inputmode="decimal"
+              formControlName="amount"
+              [invalid]="invalid('amount')"
+            />
+            @if (invalid('amount')) {
+              <small class="validation">Must be above zero.</small>
+            }
+          </label>
+          <label>
+            Currency
+            <select formControlName="currency">
+              <option value="TND">TND</option>
+              <option value="EUR">EUR</option>
+              <option value="USD">USD</option>
+            </select>
+          </label>
+          <label>
+            Household
+            <select formControlName="groupId">
+              @for (group of groups(); track group.id) {
+                <option [value]="group.id">{{ group.name }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Split
+            <select formControlName="splitType">
+              <option value="EQUAL">Equally</option>
+              <option value="PERCENT">By percent</option>
+              <option value="EXACT">Exact amounts</option>
+            </select>
+          </label>
+          <label>
+            Frequency
+            <select formControlName="frequency">
+              <option value="MONTHLY">Monthly</option>
+              <option value="WEEKLY">Weekly</option>
+            </select>
+          </label>
+          <label>
+            Next due date
+            <input
+              appInput
+              type="date"
+              formControlName="nextDueDate"
+              [min]="today"
+              [invalid]="invalid('nextDueDate')"
+            />
+            @if (invalid('nextDueDate')) {
+              <small class="validation">Today or later.</small>
+            }
+          </label>
+        </div>
+
+        @if (formError(); as message) {
+          <small class="form-error">{{ message }}</small>
+        }
+      </div>
+
+      <div class="modal-footer">
+        <button appButton variant="ghost" type="button" (click)="closeForm()">Cancel</button>
+        <button appButton type="submit" [disabled]="saving()">
+          {{ saving() ? 'Saving…' : editing() ? 'Save changes' : 'Create' }}
+        </button>
+      </div>
+    </form>
+  </app-modal>
+}
+
+<!-- Delete confirmation -->
+@if (confirmDelete(); as rule) {
+  <app-modal (closed)="confirmDelete.set(null)">
+    <div class="modal-head">
+      <div>
+        <span>DELETE RECURRING EXPENSE</span>
+        <h2>Delete “{{ rule.title }}”?</h2>
+      </div>
+      <button type="button" aria-label="Close" (click)="confirmDelete.set(null)">
+        <app-icon name="close" />
+      </button>
+    </div>
+    <p class="modal-intro">
+      This also deletes all its due dates and can’t be undone. To stop it for a while, pause it
+      instead.
+    </p>
+    <div class="modal-footer">
+      <button appButton variant="ghost" type="button" (click)="confirmDelete.set(null)">Keep it</button>
+      <button appButton variant="danger" type="button" [disabled]="deleting()" (click)="deleteNow()">
+        {{ deleting() ? 'Deleting…' : 'Delete' }}
+      </button>
+    </div>
+  </app-modal>
+}
+
+<!-- Due dates -->
+@if (activeRule(); as rule) {
+  <app-modal modalClass="contrib-modal" (closed)="closeOccurrences()">
+    <div class="modal-head">
+      <div>
+        <span>DUE DATES</span>
+        <h2>{{ rule.title }}</h2>
+      </div>
+      <button type="button" aria-label="Close" (click)="closeOccurrences()">
+        <app-icon name="close" />
+      </button>
+    </div>
+
+    <form
+      class="expense-form contrib-form"
+      [formGroup]="occurrenceForm"
+      (ngSubmit)="submitOccurrence()"
+    >
+      <div class="form-grid">
+        <label>
+          Date
+          <input appInput type="date" formControlName="scheduledDate" />
+        </label>
+        <label>
+          Amount ({{ rule.currency }})
+          <input
+            appInput
+            type="number"
+            min="0.01"
+            step="0.01"
+            inputmode="decimal"
+            formControlName="amount"
+          />
+        </label>
+      </div>
+      <label>
+        Note
+        <input appInput type="text" formControlName="observations" placeholder="Optional" />
+      </label>
+      @if (occurrenceError(); as message) {
+        <small class="form-error">{{ message }}</small>
+      }
+      <div class="modal-footer">
+        @if (editingOccurrence()) {
+          <button appButton variant="ghost" type="button" (click)="resetOccurrenceForm()">
+            Stop editing
+          </button>
+        }
+        <button appButton type="submit" [disabled]="occurrenceSaving()">
+          {{ editingOccurrence() ? 'Save due date' : 'Add due date' }}
+        </button>
+      </div>
+    </form>
+
+    @if (occurrencesLoading()) {
+      <app-skeleton />
+    } @else if (occurrences().length === 0) {
+      <app-empty-state
+        emoji="📅"
+        title="No due dates yet"
+        message="Add the first one with the form above."
+      />
+    } @else {
+      <div class="contrib-list">
+        @for (item of occurrences(); track item.id) {
+          <div class="contrib-row">
+            <div class="contrib-main">
+              <strong>{{ dateLabel(item.scheduledDate) }}</strong>
+              <small>
+                {{ money(item.amount, rule.currency) }}{{ item.observations ? ' · ' + item.observations : '' }}
+              </small>
+            </div>
+            <span appTag [tone]="occurrenceTone(item.status)">{{ occurrenceLabel(item.status) }}</span>
+            <div class="contrib-actions">
+              <button
+                appButton
+                variant="ghost"
+                icon="receipt"
+                type="button"
+                aria-label="Create the expense"
+                title="Create the expense"
+                [disabled]="triggering() || (item.status !== 'PLANNED' && item.status !== 'FAILED')"
+                (click)="createExpense(item)"
+              ></button>
+              <button
+                appButton
+                variant="ghost"
+                icon="edit"
+                type="button"
+                aria-label="Edit due date"
+                [disabled]="item.status !== 'PLANNED'"
+                (click)="editOccurrence(item)"
+              ></button>
+              <button
+                appButton
+                variant="ghost"
+                icon="close"
+                type="button"
+                aria-label="Cancel due date"
+                [disabled]="item.status === 'CREATED' || item.status === 'CANCELLED'"
+                (click)="cancelOccurrence(item)"
+              ></button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </app-modal>
+}

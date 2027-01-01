@@ -1,0 +1,21 @@
+# "local" profile: runs without MariaDB, using an H2 file database in MariaDB mode.
+# Activate it in IntelliJ with the "SettlementService (local H2)" run configuration,
+# or with -Dspring.profiles.active=local. The default profile (no profile) uses MariaDB, as in the spec.
+spring:
+  datasource:
+    url: jdbc:h2:file:./data/settlement_db;MODE=MariaDB;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+settlement:
+  overdue-cron: "0 * * * * *"   # every minute, so you can see the job run
+
+eureka:
+  client:
+    # Eureka is optional locally: set to true once the Eureka server (8761) is running
+    enabled: false

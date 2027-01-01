@@ -9,12 +9,9 @@
 import type {
   AppNotification,
   DashboardData,
-  Expense,
   Group,
   GroupSummary,
-  RecurringCalendarDay,
   RecurringExpense,
-  RecurringSummary,
   RoundUpEntry,
   RoundUpSummary,
   SavingsGoal,
@@ -22,9 +19,8 @@ import type {
   TimelineEntry,
   User,
   UserStats,
-  BudgetDto,
-  
-  
+  WalletSummary,
+  WalletTransaction,
 } from '../models';
 
 /**
@@ -279,85 +275,6 @@ export const MOCK_GROUP_SUMMARIES: readonly GroupSummary[] = MOCK_GROUPS.map((gr
   inviteCode: group.inviteCode,
 }));
 
-/* -------------------------------------------------------------------------- */
-/* Expenses (Expense service)                                                 */
-/* -------------------------------------------------------------------------- */
-
-export const MOCK_EXPENSES: readonly Expense[] = [
-  {
-    id: 'e-noodles',
-    groupId: 'g-maple',
-    groupName: 'Maple House',
-    title: 'Late night noodles',
-    emoji: '🍜',
-    category: 'food',
-    amount: 54,
-    currency: 'USD',
-    paidByUserId: 'u-leo',
-    paidByName: 'Leo',
-    paidByYou: false,
-    splitMethod: 'equal',
-    shares: [
-      { userId: 'u-maya', fullName: 'Maya', initials: 'MP', avatarColor: 'lavender', you: true, percentage: 25, amount: 13.5 },
-      { userId: 'u-leo', fullName: 'Leo', initials: 'LK', avatarColor: 'mint', you: false, percentage: 25, amount: 13.5 },
-      { userId: 'u-nora', fullName: 'Nora', initials: 'NS', avatarColor: 'coral', you: false, percentage: 25, amount: 13.5 },
-      { userId: 'u-sam', fullName: 'Sam', initials: 'SB', avatarColor: 'blue', you: false, percentage: 25, amount: 13.5 },
-    ],
-    yourShare: 13.5,
-    youLent: false,
-    occurredAt: minutesAgo(12),
-    receiptUrl: null,
-  },
-  {
-    id: 'e-electricity',
-    groupId: 'g-maple',
-    groupName: 'Maple House',
-    title: 'Electricity · March',
-    emoji: '⚡',
-    category: 'utilities',
-    amount: 116.8,
-    currency: 'USD',
-    paidByUserId: 'u-maya',
-    paidByName: 'You',
-    paidByYou: true,
-    splitMethod: 'equal',
-    shares: [
-      { userId: 'u-maya', fullName: 'Maya', initials: 'MP', avatarColor: 'lavender', you: true, percentage: 25, amount: 29.2 },
-      { userId: 'u-leo', fullName: 'Leo', initials: 'LK', avatarColor: 'mint', you: false, percentage: 25, amount: 29.2 },
-      { userId: 'u-nora', fullName: 'Nora', initials: 'NS', avatarColor: 'coral', you: false, percentage: 25, amount: 29.2 },
-      { userId: 'u-sam', fullName: 'Sam', initials: 'SB', avatarColor: 'blue', you: false, percentage: 25, amount: 29.2 },
-    ],
-    yourShare: 29.2,
-    youLent: true,
-    occurredAt: daysAgo(1, 10, 12),
-    receiptUrl: null,
-  },
-  {
-    id: 'e-groceries',
-    groupId: 'g-maple',
-    groupName: 'Maple House',
-    title: 'Sunday groceries',
-    emoji: '🛒',
-    category: 'groceries',
-    amount: 72.4,
-    currency: 'USD',
-    paidByUserId: 'u-sam',
-    paidByName: 'Sam',
-    paidByYou: false,
-    splitMethod: 'equal',
-    shares: [
-      { userId: 'u-maya', fullName: 'Maya', initials: 'MP', avatarColor: 'lavender', you: true, percentage: 25, amount: 18.1 },
-      { userId: 'u-leo', fullName: 'Leo', initials: 'LK', avatarColor: 'mint', you: false, percentage: 25, amount: 18.1 },
-      { userId: 'u-nora', fullName: 'Nora', initials: 'NS', avatarColor: 'coral', you: false, percentage: 25, amount: 18.1 },
-      { userId: 'u-sam', fullName: 'Sam', initials: 'SB', avatarColor: 'blue', you: false, percentage: 25, amount: 18.1 },
-    ],
-    yourShare: 18.1,
-    youLent: false,
-    occurredAt: daysAgo(2, 16, 16),
-    receiptUrl: null,
-  },
-];
-
 /** Group timeline, already grouped by day for the group detail page. */
 export const MOCK_MAPLE_TIMELINE: readonly TimelineEntry[] = [
   {
@@ -504,48 +421,59 @@ export const MOCK_SETTLEMENT_SUGGESTIONS: readonly SettlementSuggestion[] = [
 ];
 
 /* -------------------------------------------------------------------------- */
-/* Budgets (Budget service)                                                   */
+/* Wallet (Wallet service)                                                    */
 /* -------------------------------------------------------------------------- */
 
-export const MOCK_BUDGETS: readonly BudgetDto[] = [
+export const MOCK_WALLET_SUMMARY: WalletSummary = {
+  balance: 284.2,
+  currency: 'USD',
+  moneyIn: 624,
+  moneyOut: 339.8,
+  transactionCount: 12,
+  monthlyDelta: 140,
+  cardLast4: '4821',
+};
+
+export const MOCK_WALLET_TRANSACTIONS: readonly WalletTransaction[] = [
   {
-    id: 'b-maple-march',
-    groupId: 'g-maple',
-    createdBy: 'u-maya',
-    name: 'Budget Mars · Maple House',
-    totalAmount: 1200,
-    allocatedAmount: 450,
-    unallocatedAmount: 750,
-    spentAmount: 332.5,
-    startDate: '2026-03-01',
-    endDate: '2026-03-31',
-    status: 'ACTIVE',
-    alertThresholdPercent: 80,
-    createdAt: daysAgo(15),
-    categories: [
-      {
-        id: 'c-food',
-        budgetId: 'b-maple-march',
-        categoryName: 'Nourriture',
-        description: 'Courses et sorties',
-        allocatedAmount: 300,
-        spentAmount: 187.5,
-        remainingAmount: 112.5,
-        usagePercent: 62.5,
-        overBudget: false,
-      },
-      {
-        id: 'c-utilities',
-        budgetId: 'b-maple-march',
-        categoryName: 'Électricité',
-        description: null,
-        allocatedAmount: 150,
-        spentAmount: 145,
-        remainingAmount: 5,
-        usagePercent: 96.7,
-        overBudget: false,
-      },
-    ],
+    id: 'w-1',
+    direction: 'in',
+    title: 'From Nora Singh',
+    subtitle: 'Maple House settlement',
+    emoji: '💸',
+    amount: 32,
+    currency: 'USD',
+    occurredAt: daysAgo(1, 8, 20),
+  },
+  {
+    id: 'w-2',
+    direction: 'in',
+    title: 'Wallet top up',
+    subtitle: 'Visa ending 2024',
+    emoji: '🏦',
+    amount: 100,
+    currency: 'USD',
+    occurredAt: daysAgo(2, 11, 5),
+  },
+  {
+    id: 'w-3',
+    direction: 'out',
+    title: 'To Leo Kim',
+    subtitle: 'Late night noodles',
+    emoji: '🍜',
+    amount: 13.5,
+    currency: 'USD',
+    occurredAt: daysAgo(2, 21, 42),
+  },
+  {
+    id: 'w-4',
+    direction: 'out',
+    title: 'Round-up transfer',
+    subtitle: 'Summer in Lisbon',
+    emoji: '◌',
+    amount: 4.6,
+    currency: 'USD',
+    occurredAt: daysAgo(3, 19, 30),
   },
 ];
 
@@ -597,38 +525,6 @@ export const MOCK_RECURRING_EXPENSES: readonly RecurringExpense[] = [
     nextDueDate: null,
   },
 ];
-
-/** Next 7 days strip shown above the recurring list. */
-function buildCalendarStrip(): RecurringCalendarDay[] {
-  const weekdayLetters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-  const dueDays = new Set(
-    MOCK_RECURRING_EXPENSES.filter(
-      (item) => item.status === 'ACTIVE' && item.nextDueDate !== null,
-    ).map((item) => item.nextDueDate),
-  );
-
-  const days: RecurringCalendarDay[] = [];
-  for (let offset = 1; offset <= 7; offset++) {
-    const date = new Date(MOCK_NOW);
-    date.setDate(date.getDate() + offset);
-    const iso = date.toISOString().slice(0, 10);
-    days.push({
-      isoDate: iso,
-      weekday: weekdayLetters[date.getDay()] ?? '',
-      dayOfMonth: date.getDate(),
-      hasDue: dueDays.has(iso),
-      isToday: false,
-    });
-  }
-  return days;
-}
-
-export const MOCK_RECURRING_SUMMARY: RecurringSummary = {
-  next30DaysTotal: 834,
-  activeCount: 3,
-  currency: 'USD',
-  calendar: buildCalendarStrip(),
-};
 
 /* -------------------------------------------------------------------------- */
 /* Savings (Savings service)                                                  */

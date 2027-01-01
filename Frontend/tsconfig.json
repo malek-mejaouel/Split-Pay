@@ -12,9 +12,14 @@
     "importHelpers": true,
     "target": "ES2022",
     "module": "preserve",
+    "baseUrl": ".",
     "paths": {
-      "@app/*": ["./src/app/*"],
-      "@env/*": ["./src/environments/*"]
+      "@app/*": [
+        "src/app/*"
+      ],
+      "@env/*": [
+        "src/environments/*"
+      ]
     }
   },
   "angularCompilerOptions": {
@@ -25,6 +30,8 @@
   },
   "files": [],
   "references": [
-    { "path": "./tsconfig.app.json" }
+    {
+      "path": "./tsconfig.app.json"
+    }
   ]
 }

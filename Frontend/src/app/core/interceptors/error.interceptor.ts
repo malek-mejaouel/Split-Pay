@@ -21,7 +21,11 @@ export const errorInterceptor: HttpInterceptorFn = (request, next) => {
         const profileBootstrapMiss = error.status === 404
           && request.url.endsWith('/api/users/me')
           && request.method === 'GET';
-        if (error.status !== 401 && !profileBootstrapMiss) {
+        // Suggested payments are refused (403) while you have no debt in that household: expected.
+        const noDebtsInHousehold = error.status === 403
+          && request.url.endsWith('/simplification')
+          && request.method === 'GET';
+        if (error.status !== 401 && !profileBootstrapMiss && !noDebtsInHousehold) {
           toasts.error(toUserMessage(error));
         }
       } else {

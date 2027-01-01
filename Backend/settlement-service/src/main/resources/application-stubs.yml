@@ -1,0 +1,12 @@
+# TEMPORARY: stand-in for wallet-service until it is registered in Eureka.
+# Settlement's real Feign client calls the stub in this service (stub/WalletStubController), which
+# answers 202 and then publishes WalletTransferCompleted on RabbitMQ, like the real Wallet.
+# Activate together with dev:  SPRING_PROFILES_ACTIVE=dev,stubs
+clients:
+  wallet:
+    url: http://localhost:${server.port}/stubs/wallet
+
+stubs:
+  wallet:
+    # Transfers above this amount are refused with 422 INSUFFICIENT_FUNDS.
+    balance: 1000

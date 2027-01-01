@@ -9,7 +9,7 @@ Un projet Maven par microservice, plus l'infrastructure Spring Cloud.
 | `config-server/` | Configuration centralisée | 8888 |
 | `account-service/` | MS1 – utilisateurs, KYC, groupes | 8081 |
 | `wallet-service/` | MS2 – portefeuille | 8082 |
-| `expense-service/` | MS3 – dépenses (MongoDB) | 8083 |
+| `expense-service/` | MS3 – dépenses (MySQL) | 8083 |
 | `settlement-service/` | MS4 – dettes et remboursement | 8084 |
 | `recurring-service/` | MS5 – dépenses récurrentes | 8085 |
 | `savings-service/` | MS6 – épargne par arrondi | 8086 |
