@@ -13,11 +13,13 @@ _EMOJI_BY_TYPE = {
     "USER_SIGNUP": "🆕",
     "HOUSEHOLD_CREATED": "🏡",
     "GOAL_CREATED": "🎯",
+    "GOAL_REACHED": "🏆",
 }
 _TONE_BY_TYPE = {
     "USER_SIGNUP": "violet",
     "HOUSEHOLD_CREATED": "green",
     "GOAL_CREATED": "amber",
+    "GOAL_REACHED": "green",
 }
 _DEFAULT_EMOJI = "🔔"
 _DEFAULT_TONE = "neutral"

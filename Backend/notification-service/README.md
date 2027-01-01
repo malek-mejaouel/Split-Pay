@@ -13,7 +13,7 @@ Boîte de réception in-app par utilisateur : chaque événement métier consomm
 depuis RabbitMQ produit une notification appartenant au destinataire concerné.
 
 ## Interactions
-- **Événements consommés (RabbitMQ)** : `user.registered`, `group.created`, `goal.created`
+- **Événements consommés (RabbitMQ)** : `user.registered`, `group.created`, `goal.created`, `goal.reached`
   (exchange topic `splitpay.events`, queue durable `notification.queue`).
 - **Événements publiés (RabbitMQ)** : – (écriture en base uniquement).
 - **Appel synchrone (HTTP)** : GET account-service `/api/users/me` pour résoudre
