@@ -19,6 +19,7 @@ logger = logging.getLogger("notification-service.events")
 USER_SIGNUP = "USER_SIGNUP"
 HOUSEHOLD_CREATED = "HOUSEHOLD_CREATED"
 GOAL_CREATED = "GOAL_CREATED"
+GOAL_REACHED = "GOAL_REACHED"
 
 
 def _save(db: Session, user_id: str, type_: str, title: str, body: str,
@@ -113,10 +114,31 @@ def handle_goal_created(db: Session, data: dict) -> Optional[Notification]:
     })
 
 
+def handle_goal_reached(db: Session, data: dict) -> Optional[Notification]:
+    user_id = data.get("userId")
+    if not user_id:
+        logger.warning("goal.reached without a userId, ignoring")
+        return None
+    goal_name = data.get("name")
+    target = data.get("targetAmount")
+    title = "Savings goal reached"
+    # Events sent before the payload carried the goal name still read well.
+    body = f"Congratulations! You reached your goal \"{goal_name}\"" if goal_name \
+        else "Congratulations! You reached your savings goal"
+    body += f" of {target}." if target is not None else "."
+    return _save(db, str(user_id), GOAL_REACHED, title, body, {
+        "goalId": str(data.get("goalId")),
+        "userId": str(user_id),
+        "name": goal_name,
+        "targetAmount": str(target) if target is not None else None,
+    })
+
+
 HANDLERS = {
     "user.registered": handle_user_registered,
     "group.created": handle_group_created,
     "goal.created": handle_goal_created,
+    "goal.reached": handle_goal_reached,
 }
 
 

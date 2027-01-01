@@ -6,7 +6,7 @@ public final class EventTypes {
     /** Publie par le user-service, consomme ici. */
     public static final String USER_REGISTERED = "user.registered";
 
-    /** Publie ici, consomme par le user-service. */
+    /** Publie ici, consomme par le user-service et le notification-service. */
     public static final String GOAL_REACHED = "goal.reached";
 
     /** Publie ici, consomme par le notification-service. */

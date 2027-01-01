@@ -195,7 +195,7 @@ Les consommateurs sont **idempotents** : un `eventId` déjà traité est ignoré
 | `recurring.triggered` | recurring | recurringId, expenseId | notification |
 | `recurring.failed` | recurring | recurringId, reason | notification |
 | `roundup.saved` | savings | userId, amount | – |
-| `goal.reached` | savings | userId, goalId | notification |
+| `goal.reached` | savings | goalId, userId, name, targetAmount | notification, account |
 | `fraud.alert-raised` | fraud | alertId, userId, walletId, score | wallet (gel), notification |
 
 ![Événements](Diagrams/img/04_evenements_rabbitmq.png)

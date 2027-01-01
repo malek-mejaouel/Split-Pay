@@ -7,6 +7,7 @@ import java.util.UUID;
 public record GoalReachedPayload(
         UUID goalId,
         UUID userId,
+        String name,
         BigDecimal targetAmount
 ) {
 }

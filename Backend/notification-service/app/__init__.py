@@ -1,7 +1,8 @@
 """Notification service (FastAPI).
 
 Owns the per-user notification inbox.
-- Reads domain events from RabbitMQ (user.registered, group.created, goal.created)
+- Reads domain events from RabbitMQ (user.registered, group.created, goal.created,
+  goal.reached)
   and turns them into inbox notifications for the target user.
 - Exposes /api/notifications/* to the authenticated caller (identity resolved to
   a SplitPay profile UUID via Keycloak JWT or the dev X-Dev-User header).

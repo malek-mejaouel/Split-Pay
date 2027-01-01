@@ -214,7 +214,7 @@ public class SavingsGoalService {
     public void publishGoalReachedIfTransitioned(SavingsGoal goal, GoalStatus previousStatus) {
         if (previousStatus != GoalStatus.REACHED && goal.getStatus() == GoalStatus.REACHED) {
             eventPublisher.publish(EventTypes.GOAL_REACHED, new GoalReachedPayload(
-                    goal.getId(), goal.getUserId(), goal.getTargetAmount()));
+                    goal.getId(), goal.getUserId(), goal.getName(), goal.getTargetAmount()));
             log.info("Objectif {} atteint par l'utilisateur {}", goal.getId(), goal.getUserId());
         }
     }

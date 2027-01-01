@@ -14,6 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.splitpay.savings.client.UserClient;
+import com.splitpay.savings.client.dto.CurrentUserIdentityResponse;
 import com.splitpay.savings.config.SecurityConfig;
 import com.splitpay.savings.dto.GoalResponse;
 import com.splitpay.savings.dto.PageResponse;
@@ -29,6 +31,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +60,15 @@ class SavingsGoalControllerTest {
 
     @MockitoBean
     private SavingsGoalService goalService;
+
+    /** CurrentUserProvider resolves the JWT to a SplitPay profile through user-service. */
+    @MockitoBean
+    private UserClient userClient;
+
+    @BeforeEach
+    void resolveCallerProfile() {
+        given(userClient.getCurrentUser()).willReturn(new CurrentUserIdentityResponse(USER_ID));
+    }
 
     @TestConfiguration
     static class JwtTestSupport {
