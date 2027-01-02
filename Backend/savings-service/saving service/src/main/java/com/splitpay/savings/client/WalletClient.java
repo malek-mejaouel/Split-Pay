@@ -1,24 +1,22 @@
 package com.splitpay.savings.client;
 
-import com.splitpay.savings.client.dto.TransferRequest;
-import com.splitpay.savings.client.dto.WalletTransferResponse;
+import com.splitpay.savings.client.dto.SavingsDebitRequest;
+import com.splitpay.savings.client.dto.SavingsDebitResponse;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 
 /**
- * Client OpenFeign vers le wallet-service, protege par Resilience4j (circuit breaker + retry)
- * avec un fallback.
+ * Client OpenFeign vers le portefeuille, heberge par le budget-service, protege par Resilience4j
+ * (circuit breaker + retry) avec un fallback.
  */
-@FeignClient(name = "wallet-service", fallbackFactory = WalletClientFallbackFactory.class)
+@FeignClient(name = "budget-service", contextId = "walletClient", fallbackFactory = WalletClientFallbackFactory.class)
 public interface WalletClient {
 
-    @PostMapping("/api/wallets/transfers")
+    @PostMapping("/api/wallets/savings-debits")
     @CircuitBreaker(name = "walletService")
     @Retry(name = "walletService")
-    WalletTransferResponse transfer(@RequestBody TransferRequest request,
-                                    @RequestHeader("Idempotency-Key") String key);
+    SavingsDebitResponse debit(@RequestBody SavingsDebitRequest request);
 }

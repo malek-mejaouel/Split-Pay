@@ -77,6 +77,11 @@ eureka:
 
 # ===== Resilience4j =====
 resilience4j:
+  timelimiter:
+    configs:
+      default:
+        # Par defaut 1 s, moins que le delai de lecture Feign.
+        timeout-duration: 9s
   circuitbreaker:
     instances:
       walletService:
@@ -84,6 +89,10 @@ resilience4j:
         failure-rate-threshold: 50
         wait-duration-in-open-state: 10s
         permitted-number-of-calls-in-half-open-state: 3
+        # Solde insuffisant ou doublon : une reponse, pas une panne.
+        ignore-exceptions:
+          - feign.FeignException$UnprocessableEntity
+          - feign.FeignException$Conflict
       userService:
         sliding-window-size: 10
         minimum-number-of-calls: 5
@@ -95,6 +104,9 @@ resilience4j:
       walletService:
         max-attempts: 3
         wait-duration: 500ms
+        ignore-exceptions:
+          - feign.FeignException$UnprocessableEntity
+          - feign.FeignException$Conflict
       userService:
         max-attempts: 3
         wait-duration: 500ms

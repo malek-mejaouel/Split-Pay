@@ -12,6 +12,12 @@ public final class EventTypes {
     /** Publie ici, consomme par le notification-service. */
     public static final String GOAL_CREATED = "goal.created";
 
+    /** Publie ici, consomme par le portefeuille (budget-service) qui rembourse les contributions. */
+    public static final String GOAL_CANCELLED = "goal.cancelled";
+
+    /** Idem pour une contribution abandonnee alors que la reponse du portefeuille s'etait perdue. */
+    public static final String CONTRIBUTION_CANCELLED = "contribution.cancelled";
+
     private EventTypes() {
     }
 }

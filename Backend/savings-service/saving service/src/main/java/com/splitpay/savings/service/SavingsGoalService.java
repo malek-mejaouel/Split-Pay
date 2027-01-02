@@ -9,6 +9,8 @@ import com.splitpay.savings.entity.ContributionStatus;
 import com.splitpay.savings.entity.GoalStatus;
 import com.splitpay.savings.entity.SavingsContribution;
 import com.splitpay.savings.entity.SavingsGoal;
+import java.util.stream.Stream;
+import com.splitpay.savings.messaging.payload.ContributionsCancelledPayload;
 import com.splitpay.savings.exception.BadRequestException;
 import com.splitpay.savings.exception.ConflictException;
 import com.splitpay.savings.exception.ErrorCode;
@@ -138,9 +140,19 @@ public class SavingsGoalService {
             return;
         }
         goal.setStatus(GoalStatus.CANCELLED);
-        contributionRepository.findByGoalIdAndStatus(goal.getId(), ContributionStatus.PENDING)
-                .forEach(contribution -> contribution.setStatus(ContributionStatus.CANCELLED));
+        List<SavingsContribution> pending =
+                contributionRepository.findByGoalIdAndStatus(goal.getId(), ContributionStatus.PENDING);
+        List<SavingsContribution> completed =
+                contributionRepository.findByGoalIdAndStatus(goal.getId(), ContributionStatus.COMPLETED);
+        pending.forEach(contribution -> contribution.setStatus(ContributionStatus.CANCELLED));
         goalRepository.save(goal);
+        // Le portefeuille rend l'argent deja verse.
+        List<UUID> contributionIds = Stream.concat(completed.stream(), pending.stream())
+                .map(SavingsContribution::getId).toList();
+        if (!contributionIds.isEmpty()) {
+            eventPublisher.publish(EventTypes.GOAL_CANCELLED,
+                    new ContributionsCancelledPayload(goal.getUserId(), goal.getId(), contributionIds));
+        }
         log.info("Objectif {} annule (suppression logique)", goal.getId());
     }
 

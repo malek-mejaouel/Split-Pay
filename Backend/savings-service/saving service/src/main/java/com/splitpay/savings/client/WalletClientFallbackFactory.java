@@ -1,12 +1,15 @@
 package com.splitpay.savings.client;
 
-import com.splitpay.savings.client.dto.WalletTransferResponse;
+import com.splitpay.savings.exception.ApiException;
+import com.splitpay.savings.exception.ErrorCode;
+import feign.FeignException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.openfeign.FallbackFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Fallback du {@link WalletClient} : retourne une reponse "indisponible" au lieu de propager l'erreur.
+ * Fallback du {@link WalletClient} : un refus (solde insuffisant) n'est pas une panne. Dans tous les cas la
+ * contribution reste PENDING et peut etre reessayee.
  */
 @Component
 @Slf4j
@@ -14,9 +17,14 @@ public class WalletClientFallbackFactory implements FallbackFactory<WalletClient
 
     @Override
     public WalletClient create(Throwable cause) {
-        return (request, idempotencyKey) -> {
-            log.warn("wallet-service indisponible (idempotencyKey={}) : {}", idempotencyKey, cause.getMessage());
-            return WalletTransferResponse.unavailable();
+        return request -> {
+            if (cause instanceof FeignException.UnprocessableEntity) {
+                throw new ApiException(ErrorCode.INSUFFICIENT_FUNDS,
+                        "Your wallet balance is too low for this contribution. Top up your wallet and try again.");
+            }
+            log.warn("Portefeuille indisponible (contribution {}) : {}", request.contributionId(), cause.getMessage());
+            throw new ApiException(ErrorCode.UPSTREAM_UNAVAILABLE,
+                    "The wallet is unavailable. The contribution is still pending: try again in a moment.");
         };
     }
 }

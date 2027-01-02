@@ -11,7 +11,7 @@
 Arrondi automatique, compte d'épargne, objectifs.
 
 ## Interactions
-- **Appel synchrone (OpenFeign)** : POST wallet-service `/api/wallets/transfers` (type ROUNDUP)
+- **Appel synchrone (OpenFeign)** : POST budget-service `/api/wallets/savings-debits` (contribution payée avec le portefeuille)
 - **Événements publiés (RabbitMQ)** : `roundup.saved`, `goal.reached`
 - **Événements consommés (RabbitMQ)** : `wallet.debited`
 

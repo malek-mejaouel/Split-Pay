@@ -1,5 +1,7 @@
 package com.splitpay.savings.service;
 
+import com.splitpay.savings.client.WalletClient;
+import com.splitpay.savings.client.dto.SavingsDebitRequest;
 import com.splitpay.savings.dto.ContributionCreateRequest;
 import com.splitpay.savings.dto.ContributionResponse;
 import com.splitpay.savings.dto.ContributionStatusRequest;
@@ -13,12 +15,16 @@ import com.splitpay.savings.exception.ConflictException;
 import com.splitpay.savings.exception.ErrorCode;
 import com.splitpay.savings.exception.GoalExceptions;
 import com.splitpay.savings.exception.ResourceNotFoundException;
+import com.splitpay.savings.messaging.EventPublisher;
+import com.splitpay.savings.messaging.EventTypes;
+import com.splitpay.savings.messaging.payload.ContributionsCancelledPayload;
 import com.splitpay.savings.repository.SavingsContributionRepository;
 import com.splitpay.savings.repository.SavingsGoalRepository;
 import com.splitpay.savings.util.Money;
 import com.splitpay.savings.util.SortSupport;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +47,8 @@ public class SavingsContributionService {
     private final SavingsContributionRepository contributionRepository;
     private final SavingsGoalRepository goalRepository;
     private final SavingsGoalService goalService;
+    private final WalletClient walletClient;
+    private final EventPublisher eventPublisher;
 
     @Transactional
     public ContributionResponse create(UUID userId, UUID goalId, ContributionCreateRequest request) {
@@ -124,6 +132,13 @@ public class SavingsContributionService {
         if (goal.getStatus() == GoalStatus.CANCELLED && next == ContributionStatus.COMPLETED) {
             throw GoalExceptions.notEditable(goal.getId());
         }
+        if (next == ContributionStatus.COMPLETED) {
+            // Preleve d'abord : sans argent, la contribution reste PENDING.
+            contribution.setTransactionId(walletClient.debit(new SavingsDebitRequest(contribution.getId(),
+                    goal.getId(), goal.getName(), contribution.getAmount())).transactionId());
+        } else {
+            publishCancelled(userId, contribution);
+        }
         contribution.setStatus(next);
         SavingsContribution saved = contributionRepository.saveAndFlush(contribution);
         refreshGoalStatus(goal);
@@ -136,6 +151,13 @@ public class SavingsContributionService {
         requirePending(contribution);
         contribution.setStatus(ContributionStatus.CANCELLED);
         contributionRepository.save(contribution);
+        publishCancelled(userId, contribution);
+    }
+
+    /** Un essai de prelevement a pu aboutir sans reponse : le portefeuille rend l'argent s'il l'a pris. */
+    private void publishCancelled(UUID userId, SavingsContribution contribution) {
+        eventPublisher.publish(EventTypes.CONTRIBUTION_CANCELLED, new ContributionsCancelledPayload(
+                userId, contribution.getGoalId(), List.of(contribution.getId())));
     }
 
     private SavingsContribution loadOwnedContribution(UUID userId, UUID contributionId) {
