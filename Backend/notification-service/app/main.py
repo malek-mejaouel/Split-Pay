@@ -30,17 +30,12 @@ from .schemas import (
     CreateNotificationRequest,
     NotificationBadge,
     NotificationResponse,
+    category_of,
     serialize,
 )
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("notification-service")
-
-# UI filter tab -> notification types it contains.
-FILTER_TYPES = {
-    "payments": {"PAYMENT"},
-    "reminders": {"REMINDER"},
-}
 
 
 def _init_db() -> None:
@@ -100,12 +95,14 @@ def list_notifications(
     db: Session = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
-    query = db.query(Notification).filter(Notification.user_id == user_id)
-    types = FILTER_TYPES.get(filter)
-    if types:
-        query = query.filter(Notification.type.in_(types))
-    rows = query.order_by(Notification.created_at.desc()).all()
-    return [serialize(row) for row in rows]
+    """`filter` is `all` or one category (see schemas.category_of)."""
+    rows = (
+        db.query(Notification)
+        .filter(Notification.user_id == user_id)
+        .order_by(Notification.created_at.desc())
+        .all()
+    )
+    return [serialize(row) for row in rows if filter in ("all", category_of(row))]
 
 
 @app.get("/api/notifications/badge", response_model=NotificationBadge)

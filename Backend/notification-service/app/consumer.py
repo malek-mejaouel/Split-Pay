@@ -1,8 +1,7 @@
 """RabbitMQ consumer for domain events.
 
 Subscribes to the `splitpay.events` topic exchange for the routing keys that
-produce a notification (user.registered, group.created, goal.created). Each
-handler resolves the recipient and stores a per-user inbox row.
+produce a notification (see ROUTING_KEYS). Each handler resolves the recipient and stores a per-user inbox row.
 """
 
 import asyncio
@@ -18,7 +17,12 @@ from .events import handle_event
 
 logger = logging.getLogger("notification-service.consumer")
 
-ROUTING_KEYS = ("user.registered", "group.created", "goal.created", "budget.threshold-reached")
+ROUTING_KEYS = (
+    "user.registered", "group.created", "goal.created", "budget.threshold-reached",
+    "wallet.credited", "wallet.debited", "wallet.payment-failed",
+    "recurring.occurrence.ready",
+)
+
 
 class EventConsumer:
     """Lifecycle wrapper around an aio-pika connection + queue consumer."""

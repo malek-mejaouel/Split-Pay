@@ -13,7 +13,8 @@ Boîte de réception in-app par utilisateur : chaque événement métier consomm
 depuis RabbitMQ produit une notification appartenant au destinataire concerné.
 
 ## Interactions
-- **Événements consommés (RabbitMQ)** : `user.registered`, `group.created`, `goal.created`
+- **Événements consommés (RabbitMQ)** : `user.registered`, `group.created`, `goal.created`, `budget.threshold-reached`,
+  `wallet.credited`, `wallet.debited`, `wallet.payment-failed`, `recurring.occurrence.ready`
   (exchange topic `splitpay.events`, queue durable `notification.queue`).
 - **Événements publiés (RabbitMQ)** : – (écriture en base uniquement).
 - **Appel synchrone (HTTP)** : GET account-service `/api/users/me` pour résoudre
@@ -22,7 +23,7 @@ depuis RabbitMQ produit une notification appartenant au destinataire concerné.
 ## API exposée (exposée via l'API Gateway sous `/api/notifications/**`)
 | Méthode | Chemin | Description |
 |---|---|---|
-| GET | `/api/notifications?filter=` | Mes notifications (`all`, `payments`, `reminders`) |
+| GET | `/api/notifications?filter=` | Mes notifications (`all`, `wallet`, `expenses`, `debts`, `budgets`, `recurring`, `savings`, `households`, `account`) |
 | GET | `/api/notifications/badge` | `{unread: n}` |
 | PATCH | `/api/notifications/{id}/read` | Marquer une notification comme lue |
 | POST | `/api/notifications/read-all` | Tout marquer comme lu |
