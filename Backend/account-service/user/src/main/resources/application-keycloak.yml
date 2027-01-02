@@ -13,7 +13,8 @@ splitpay:
     client-id: ${KEYCLOAK_AUTH_CLIENT_ID:splitpay-web}
     client-secret: ${KEYCLOAK_AUTH_CLIENT_SECRET:vi1bjcZE4ySYE1omxx8BAeM7RdX5tCup}
   wallet:
-    stub: true
+    # true = balance always 0, to run without budget-service (which holds the wallet).
+    stub: ${WALLET_STUB:false}
 
 logging:
   level:

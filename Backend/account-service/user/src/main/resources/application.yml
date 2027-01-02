@@ -37,6 +37,12 @@ spring:
         missing-queues-fatal: false
 
   cloud:
+    circuitbreaker:
+      bulkhead:
+        resilience4j:
+          # It would run the wallet call in its own pool, bypassing the executor of
+          # ResilienceConfig: the caller's JWT would not be relayed.
+          enabled: false
     openfeign:
       client:
         config:

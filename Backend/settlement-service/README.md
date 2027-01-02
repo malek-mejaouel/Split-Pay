@@ -59,7 +59,7 @@ groupe sont des UUID ; l'identité n'est jamais lue dans le corps ou l'URL.
 # MariaDB : installation locale (3306) ou conteneur du service (3307, voir docker-compose.yml ci-dessous)
 # RabbitMQ : celui de docker-compose.infra.yml
 cd Backend/settlement-service
-$env:SPRING_PROFILES_ACTIVE="dev,stubs"   # "stubs" remplace wallet-service tant qu'il n'existe pas
+$env:SPRING_PROFILES_ACTIVE="dev,stubs"   # "stubs" simule le portefeuille ; sans lui, le vrai (budget-service) est utilisé
 $env:EUREKA_ENABLED="true"                # pour être joignable via la Gateway
 .\mvnw.cmd spring-boot:run
 ```

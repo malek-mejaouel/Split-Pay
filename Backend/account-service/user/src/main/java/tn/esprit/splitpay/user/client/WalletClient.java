@@ -7,11 +7,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import java.util.UUID;
 
 /**
- * wallet-service client. The name is resolved through Eureka, and the caller's
+ * Wallet client (the wallet lives in budget-service). The name is resolved through Eureka, and the caller's
  * JWT is relayed by {@link FeignJwtRelayInterceptor} (default profile) so the
  * wallet service applies the same authorization rules as the gateway would.
  */
-@FeignClient(name = "wallet-service", path = "/api/wallets")
+@FeignClient(name = "budget-service", contextId = "walletClient", path = "/api/wallets")
 public interface WalletClient {
 
     @GetMapping("/by-user/{userId}")
