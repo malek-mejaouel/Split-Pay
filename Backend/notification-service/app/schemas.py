@@ -17,6 +17,7 @@ _EMOJI_BY_TYPE = {
     "BUDGET_THRESHOLD_REACHED": "📊",
     "PAYMENT": "💸",
     "RECURRING_DUE": "🔁",
+    "GOAL_REACHED": "🏆",
 }
 _TONE_BY_TYPE = {
     "USER_SIGNUP": "violet",
@@ -25,6 +26,7 @@ _TONE_BY_TYPE = {
     "BUDGET_THRESHOLD_REACHED": "amber",
     "PAYMENT": "green",
     "RECURRING_DUE": "violet",
+    "GOAL_REACHED": "green",
 }
 # Inbox tab of each notification type.
 _CATEGORY_BY_TYPE = {

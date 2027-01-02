@@ -24,6 +24,7 @@ BUDGET_THRESHOLD_REACHED = "BUDGET_THRESHOLD_REACHED"
 # Wallet movements: the inbox category depends on the transaction type (see schemas.py).
 PAYMENT = "PAYMENT"
 RECURRING_DUE = "RECURRING_DUE"
+GOAL_REACHED = "GOAL_REACHED"
 
 
 def _save(db: Session, user_id: str, type_: str, title: str, body: str,
@@ -227,6 +228,26 @@ def handle_recurring_occurrence_ready(db: Session, data: dict) -> Optional[Notif
     })
 
 
+def handle_goal_reached(db: Session, data: dict) -> Optional[Notification]:
+    user_id = data.get("userId")
+    if not user_id:
+        logger.warning("goal.reached without a userId, ignoring")
+        return None
+    goal_name = data.get("name")
+    target = data.get("targetAmount")
+    title = "Savings goal reached"
+    # Events sent before the payload carried the goal name still read well.
+    body = f"Congratulations! You reached your goal \"{goal_name}\"" if goal_name \
+        else "Congratulations! You reached your savings goal"
+    body += f" of {target}." if target is not None else "."
+    return _save(db, str(user_id), GOAL_REACHED, title, body, {
+        "goalId": str(data.get("goalId")),
+        "userId": str(user_id),
+        "name": goal_name,
+        "targetAmount": str(target) if target is not None else None,
+    })
+
+
 HANDLERS = {
     "user.registered": handle_user_registered,
     "group.created": handle_group_created,
@@ -236,6 +257,7 @@ HANDLERS = {
     "wallet.debited": handle_wallet_debited,
     "wallet.payment-failed": handle_wallet_payment_failed,
     "recurring.occurrence.ready": handle_recurring_occurrence_ready,
+    "goal.reached": handle_goal_reached,
 }
 
 

@@ -155,7 +155,7 @@ uvicorn app.main:app --port 8088
 ```
 
 Il s'enregistre dans Eureka (`NOTIFICATION-SERVICE`) et s'abonne à RabbitMQ
-(`user.registered`, `group.created`, `goal.created`, `budget.threshold-reached`,
+(`user.registered`, `group.created`, `goal.created`, `goal.reached`, `budget.threshold-reached`,
 `wallet.credited`, `wallet.debited`, `wallet.payment-failed`, `recurring.occurrence.ready`).
 
 ---

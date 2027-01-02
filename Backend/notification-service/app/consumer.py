@@ -18,7 +18,7 @@ from .events import handle_event
 logger = logging.getLogger("notification-service.consumer")
 
 ROUTING_KEYS = (
-    "user.registered", "group.created", "goal.created", "budget.threshold-reached",
+    "user.registered", "group.created", "goal.created", "goal.reached", "budget.threshold-reached",
     "wallet.credited", "wallet.debited", "wallet.payment-failed",
     "recurring.occurrence.ready",
 )

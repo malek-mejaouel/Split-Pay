@@ -2,6 +2,8 @@ package com.splitpay.savings.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.splitpay.savings.config.SavingsProperties;
@@ -11,6 +13,8 @@ import com.splitpay.savings.entity.GoalStatus;
 import com.splitpay.savings.entity.SavingsGoal;
 import com.splitpay.savings.mapper.SavingsGoalMapper;
 import com.splitpay.savings.messaging.EventPublisher;
+import com.splitpay.savings.messaging.EventTypes;
+import com.splitpay.savings.messaging.payload.GoalReachedPayload;
 import com.splitpay.savings.repository.SavingsContributionRepository;
 import com.splitpay.savings.repository.SavingsGoalRepository;
 import java.math.BigDecimal;
@@ -89,5 +93,23 @@ class SavingsGoalServiceTest {
 
         assertThat(result.currentAmount()).isEqualByComparingTo("75.50");
         assertThat(result.status()).isEqualTo(GoalStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void publishesGoalReachedOnceWithTheGoalName() {
+        SavingsGoal goal = SavingsGoal.builder()
+                .id(GOAL_ID)
+                .userId(USER_ID)
+                .name("Trip")
+                .targetAmount(new BigDecimal("100.00"))
+                .status(GoalStatus.REACHED)
+                .build();
+
+        service.publishGoalReachedIfTransitioned(goal, GoalStatus.IN_PROGRESS);
+        service.publishGoalReachedIfTransitioned(goal, GoalStatus.REACHED);
+
+        verify(eventPublisher).publish(EventTypes.GOAL_REACHED,
+                new GoalReachedPayload(GOAL_ID, USER_ID, "Trip", new BigDecimal("100.00")));
+        verifyNoMoreInteractions(eventPublisher);
     }
 }
