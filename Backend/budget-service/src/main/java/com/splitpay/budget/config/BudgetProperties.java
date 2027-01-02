@@ -21,8 +21,8 @@ public class BudgetProperties {
     public static class Rabbit {
         private String exchange = "splitpay.events";
         private String queue = "budget.queue";
-        /** Cles de routing consommees : expense.created / expense.cancelled (expense-service). */
-        private List<String> routingKeys = List.of("expense.created", "expense.cancelled");
+        /** Cles de routing consommees, toutes publiees par l'expense-service. */
+        private List<String> routingKeys = List.of("expense.created", "expense.updated", "expense.cancelled");
         private String deadLetterExchange = "splitpay.events.dlx";
         private String deadLetterQueue = "budget.queue.dlq";
         private String deadLetterRoutingKey = "budget.dead";

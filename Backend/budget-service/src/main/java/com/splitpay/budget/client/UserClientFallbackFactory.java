@@ -2,6 +2,11 @@ package com.splitpay.budget.client;
 
 import com.splitpay.budget.client.dto.CurrentUserIdentityResponse;
 import com.splitpay.budget.client.dto.GroupMemberResponse;
+import com.splitpay.budget.client.dto.KycStatusResponse;
+import com.splitpay.budget.client.dto.UserContactResponse;
+import com.splitpay.budget.exception.ApiException;
+import com.splitpay.budget.exception.ErrorCode;
+import com.splitpay.budget.exception.ResourceNotFoundException;
 import feign.FeignException;
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +33,11 @@ public class UserClientFallbackFactory implements FallbackFactory<UserClient> {
             @Override
             public CurrentUserIdentityResponse getCurrentUser() {
                 log.warn("Impossible de resoudre le profil SplitPay courant : {}", cause.getMessage());
+                // Une panne ne doit pas donner un 401 : le frontend fermerait la session.
+                if (!(cause instanceof FeignException.Unauthorized || cause instanceof FeignException.NotFound)) {
+                    throw new ApiException(ErrorCode.UPSTREAM_UNAVAILABLE,
+                            "Le profil SplitPay n'a pas pu etre lu (user-service indisponible).");
+                }
                 return new CurrentUserIdentityResponse(null);
             }
 
@@ -39,6 +49,23 @@ public class UserClientFallbackFactory implements FallbackFactory<UserClient> {
                 log.warn("user-service indisponible lors de la lecture des membres du groupe {} : {}",
                         groupId, cause.getMessage());
                 return null;
+            }
+
+            @Override
+            public KycStatusResponse getKycStatus(UUID id) {
+                // KYC inconnu : le portefeuille applique le plafond le plus bas.
+                log.warn("Statut KYC de {} inconnu : {}", id, cause.getMessage());
+                return new KycStatusResponse(id, null);
+            }
+
+            @Override
+            public UserContactResponse getContact(UUID id) {
+                if (cause instanceof FeignException.NotFound) {
+                    throw new ResourceNotFoundException("This person does not have a SplitPay account.");
+                }
+                log.warn("user-service indisponible lors de la lecture du contact {} : {}", id, cause.getMessage());
+                throw new ApiException(ErrorCode.UPSTREAM_UNAVAILABLE,
+                        "The accounts service is unavailable. Please try again in a moment.");
             }
         };
     }

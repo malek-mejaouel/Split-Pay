@@ -65,21 +65,29 @@ public class EventPublisher {
 
     private void send(String type, Object payload) {
         EventEnvelope<Object> envelope = EventEnvelope.of(type, producer, payload);
+        sendNow(exchange, type, envelope.eventId().toString(), envelope);
+    }
+
+    /**
+     * Emet immediatement un message deja construit sur un autre exchange (resultat d'un
+     * remboursement, pour settlement-service). A appeler hors transaction, une fois le commit fait.
+     */
+    public void sendNow(String targetExchange, String routingKey, String messageId, Object message) {
         try {
-            byte[] body = objectMapper.writeValueAsBytes(envelope);
+            byte[] body = objectMapper.writeValueAsBytes(message);
 
             MessageProperties properties = new MessageProperties();
             properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
             properties.setContentEncoding(StandardCharsets.UTF_8.name());
             properties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
-            properties.setMessageId(envelope.eventId().toString());
-            properties.setType(type);
+            properties.setMessageId(messageId);
+            properties.setType(routingKey);
 
-            rabbitTemplate.send(exchange, type, new Message(body, properties));
-            log.debug("Published {} event {}", type, envelope.eventId());
+            rabbitTemplate.send(targetExchange, routingKey, new Message(body, properties));
+            log.debug("Published {} event {}", routingKey, messageId);
         } catch (Exception ex) {
             // Volontaire : un RabbitMQ indisponible ne doit pas casser l'API.
-            log.warn("Could not publish {} event {}: {}", type, envelope.eventId(), ex.getMessage());
+            log.warn("Could not publish {} event {}: {}", routingKey, messageId, ex.getMessage());
         }
     }
 

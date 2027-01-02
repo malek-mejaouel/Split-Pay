@@ -240,7 +240,7 @@ Write-Host ''
 Write-Host '== 6. MS2..MS8 : route declaree, service absent -> 503 ==' -ForegroundColor Cyan
 
 $notBuilt = @(
-    @{ Path = '/api/wallets/ping';       Svc = 'WALLET-SERVICE' }
+    @{ Path = '/api/wallets/me';         Svc = 'BUDGET-SERVICE' }
     @{ Path = '/api/expenses/ping';      Svc = 'EXPENSE-SERVICE' }
     @{ Path = '/api/debts/ping';         Svc = 'SETTLEMENT-SERVICE' }
     @{ Path = '/api/recurring/ping';     Svc = 'RECURRING-SERVICE' }

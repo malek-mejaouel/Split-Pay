@@ -30,16 +30,35 @@ public class SpendingTrackingService {
     /** expense.created : ajoute {@code amount} au cumul de la categorie. */
     @Transactional
     public void recordExpense(UUID groupId, String categoryName, BigDecimal amount, LocalDate date) {
-        apply(groupId, categoryName, amount, date, +1);
+        applyDelta(groupId, categoryName, amount, date);
     }
 
     /** expense.cancelled : retire {@code amount} du cumul (jamais sous zero). */
     @Transactional
     public void reverseExpense(UUID groupId, String categoryName, BigDecimal amount, LocalDate date) {
-        apply(groupId, categoryName, amount, date, -1);
+        applyDelta(groupId, categoryName, amount.negate(), date);
     }
 
-    private void apply(UUID groupId, String categoryName, BigDecimal amount, LocalDate date, int sign) {
+    /**
+     * expense.updated : dans la meme categorie du meme budget, seule la difference est appliquee, pour
+     * ne pas repasser sous le seuil d'alerte puis renvoyer une notification deja envoyee.
+     */
+    @Transactional
+    public void replaceExpense(UUID groupId, Spending previous, Spending current) {
+        boolean sameCategory = previous.category().equalsIgnoreCase(current.category());
+        if (sameCategory && budgetId(groupId, previous.date()).equals(budgetId(groupId, current.date()))) {
+            applyDelta(groupId, current.category(), current.amount().subtract(previous.amount()), current.date());
+        } else {
+            reverseExpense(groupId, previous.category(), previous.amount(), previous.date());
+            recordExpense(groupId, current.category(), current.amount(), current.date());
+        }
+    }
+
+    private Optional<UUID> budgetId(UUID groupId, LocalDate date) {
+        return budgetRepository.findActiveCovering(groupId, date).map(Budget::getId);
+    }
+
+    private void applyDelta(UUID groupId, String categoryName, BigDecimal delta, LocalDate date) {
         Optional<Budget> budget = budgetRepository.findActiveCovering(groupId, date);
         if (budget.isEmpty()) {
             log.debug("No active budget for group {} on {}, expense ignored", groupId, date);
@@ -50,13 +69,14 @@ public class SpendingTrackingService {
             log.debug("Category '{}' not in budget {}, expense ignored", categoryName, budget.get().getId());
             return;
         }
-
         BudgetCategory category = found.get();
-        BigDecimal delta = amount.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal updated = sign > 0
-                ? category.getSpentAmount().add(delta)
-                : category.getSpentAmount().subtract(delta).max(BigDecimal.ZERO.setScale(2));
-        category.setSpentAmount(updated);
+        category.setSpentAmount(category.getSpentAmount()
+                .add(delta.setScale(2, RoundingMode.HALF_UP))
+                .max(BigDecimal.ZERO.setScale(2)));
         thresholdNotifier.evaluate(budget.get(), category);
+    }
+
+    /** Ce qu'une depense consomme dans un budget. */
+    public record Spending(String category, BigDecimal amount, LocalDate date) {
     }
 }

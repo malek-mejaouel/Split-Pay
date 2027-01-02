@@ -6,6 +6,8 @@ public final class EventTypes {
     /** Publie par l'expense-service, consomme ici. */
     public static final String EXPENSE_CREATED = "expense.created";
 
+    /** Publie par l'expense-service (montant, categorie ou date modifies), consomme ici. */
+    public static final String EXPENSE_UPDATED = "expense.updated";
     /** Publie par l'expense-service, consomme ici. */
     public static final String EXPENSE_CANCELLED = "expense.cancelled";
 

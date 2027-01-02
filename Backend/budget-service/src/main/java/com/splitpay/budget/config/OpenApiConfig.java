@@ -18,7 +18,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("SplitPay - budget-service")
                         .version("v1")
-                        .description("Microservice de budgets de groupe : budget global, categories et plafonds. "
+                        .description("Budgets de groupe (budget global, categories et plafonds) et portefeuille. "
                                 + "Authentification Keycloak (JWT, role STUDENT).")
                         .contact(new Contact().name("SplitPay")))
                 .components(new Components().addSecuritySchemes("bearerAuth",

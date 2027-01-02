@@ -15,6 +15,7 @@ services:
     environment: { <<: *pgenv, POSTGRES_DB: account_db }
     ports: ["5441:5432"]
     volumes: [account_data:/var/lib/postgresql/data]
+  # Unused: the wallet lives in budget-service (budget-db).
   wallet-db:
     <<: *pg
     environment: { <<: *pgenv, POSTGRES_DB: wallet_db }

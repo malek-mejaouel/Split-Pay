@@ -2,6 +2,8 @@ package com.splitpay.budget.client;
 
 import com.splitpay.budget.client.dto.CurrentUserIdentityResponse;
 import com.splitpay.budget.client.dto.GroupMemberResponse;
+import com.splitpay.budget.client.dto.KycStatusResponse;
+import com.splitpay.budget.client.dto.UserContactResponse;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import java.util.List;
@@ -33,4 +35,16 @@ public interface UserClient {
     @CircuitBreaker(name = "userService")
     @Retry(name = "userService")
     List<GroupMemberResponse> getGroupMembers(@PathVariable("groupId") UUID groupId);
+
+    /** Portefeuille : le plafond de recharge depend du KYC. */
+    @GetMapping("/users/{id}/kyc-status")
+    @CircuitBreaker(name = "userService")
+    @Retry(name = "userService")
+    KycStatusResponse getKycStatus(@PathVariable("id") UUID id);
+
+    /** Portefeuille : nom d'un membre ; 404 si personne n'a cet identifiant. */
+    @GetMapping("/users/{id}/contact")
+    @CircuitBreaker(name = "userService")
+    @Retry(name = "userService")
+    UserContactResponse getContact(@PathVariable("id") UUID id);
 }

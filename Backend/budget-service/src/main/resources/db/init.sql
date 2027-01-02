@@ -53,3 +53,60 @@ CREATE TABLE IF NOT EXISTS processed_events (
 
     CONSTRAINT pk_processed_events PRIMARY KEY (event_id)
 );
+
+-- ===== Wallet =====
+-- user_id and counterparty_id are external references (account-service): no foreign key.
+
+CREATE TABLE IF NOT EXISTS wallets (
+    id         UUID           NOT NULL,
+    user_id    UUID           NOT NULL,
+    balance    NUMERIC(19, 3) NOT NULL DEFAULT 0,
+    currency   VARCHAR(3)     NOT NULL DEFAULT 'TND',
+    created_at TIMESTAMPTZ    NOT NULL DEFAULT now(),
+
+    CONSTRAINT pk_wallets PRIMARY KEY (id),
+    CONSTRAINT uk_wallets_user UNIQUE (user_id),
+    CONSTRAINT ck_wallets_balance CHECK (balance >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS wallet_transactions (
+    id              UUID           NOT NULL,
+    wallet_id       UUID           NOT NULL,
+    user_id         UUID           NOT NULL,
+    direction       VARCHAR(3)     NOT NULL,
+    type            VARCHAR(20)    NOT NULL,
+    amount          NUMERIC(19, 3) NOT NULL,
+    balance_after   NUMERIC(19, 3) NOT NULL,
+    currency        VARCHAR(3)     NOT NULL,
+    title           VARCHAR(255)   NOT NULL,
+    note            VARCHAR(255),
+    counterparty_id UUID,
+    reference       VARCHAR(100),
+    idempotency_key VARCHAR(100),
+    created_at      TIMESTAMPTZ    NOT NULL DEFAULT now(),
+
+    CONSTRAINT pk_wallet_transactions PRIMARY KEY (id),
+    CONSTRAINT fk_wallet_transactions_wallet FOREIGN KEY (wallet_id) REFERENCES wallets (id),
+    CONSTRAINT ck_wallet_transactions_amount CHECK (amount > 0),
+    CONSTRAINT ck_wallet_transactions_direction CHECK (direction IN ('IN', 'OUT'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_wallet_transactions_wallet_date
+    ON wallet_transactions (wallet_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_wallet_transactions_reference
+    ON wallet_transactions (reference);
+
+-- The same request sent twice moves the money once.
+CREATE UNIQUE INDEX IF NOT EXISTS uk_wallet_transactions_idempotency
+    ON wallet_transactions (wallet_id, idempotency_key)
+    WHERE idempotency_key IS NOT NULL;
+
+-- Events already handled by the wallet. Separate from processed_events: budgets and wallet both read the
+-- expense events, and each must handle them once.
+CREATE TABLE IF NOT EXISTS wallet_processed_events (
+    event_id     UUID        NOT NULL,
+    processed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT pk_wallet_processed_events PRIMARY KEY (event_id)
+);
