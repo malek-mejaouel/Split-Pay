@@ -59,8 +59,10 @@ docker compose -f docker-compose.infra.yml ps
 | savings-db | 5446 | PostgreSQL savings-service |
 | notification-db | 5448 | PostgreSQL notification-service |
 | recurring-db | 3308 | MySQL recurring-service (3306 = XAMPP, 3307 = settlement-service) |
-| wallet-db / settlement-db / fraud-db | 5442 / 5444 / 5447 | Bases des autres MS |
+| settlement-db / fraud-db | 5444 / 5447 | Bases des autres MS |
+| wallet-db | 5442 | Inutilisée : le portefeuille est dans budget-db |
 | expense-db | 3309 | MySQL expense-service |
+| budget-db | 5449 | PostgreSQL budget-service (budgets et portefeuille) |
 | redis | 6379 | fraud-service |
 | rabbitmq | 5672 / 15672 | Bus d'événements `splitpay.events` |
 | keycloak | 8180 | Authentification (OIDC/JWT) |
@@ -117,7 +119,16 @@ cd Backend/recurring-service/recurring
 $env:SPRING_PROFILES_ACTIVE="dev,keycloak"
 .\mvnw.cmd spring-boot:run
 
-# 5) API Gateway (en dernier : il lit le registre Eureka)
+# 5) budget-service : budgets et portefeuille (base PostgreSQL sur 5449)
+cd Backend/budget-service
+$env:SPRING_PROFILES_ACTIVE="dev,keycloak"
+.\mvnw.cmd spring-boot:run
+
+# 6) expense-service (base MySQL sur 3309) : alimente les budgets
+cd Backend/expense-service
+..\budget-service\mvnw.cmd spring-boot:run   # pas de wrapper Maven dans ce dossier
+
+# 7) API Gateway (en dernier : il lit le registre Eureka)
 cd Backend/api-gateway
 .\mvnw.cmd spring-boot:run
 ```
@@ -128,6 +139,7 @@ cd Backend/api-gateway
 > d'environnement) et échoue au démarrage.
 
 Vérifiez le registre : **http://localhost:8761** doit lister `USER-SERVICE`, `SAVINGS-SERVICE`, `RECURRING-SERVICE`,
+`BUDGET-SERVICE`, `EXPENSE-SERVICE`,
 `API-GATEWAY`.
 
 ---
@@ -143,7 +155,8 @@ uvicorn app.main:app --port 8088
 ```
 
 Il s'enregistre dans Eureka (`NOTIFICATION-SERVICE`) et s'abonne à RabbitMQ
-(`user.registered`, `group.created`, `goal.created`).
+(`user.registered`, `group.created`, `goal.created`, `budget.threshold-reached`,
+`wallet.credited`, `wallet.debited`, `wallet.payment-failed`, `recurring.occurrence.ready`).
 
 ---
 

@@ -41,6 +41,7 @@ Encadrant : *à compléter* (ajouté comme collaborateur)
 | savings-service | Spring Boot + PostgreSQL | 8086 |
 | **fraud-service** *(avancé)* | Spring Boot + PostgreSQL + **Redis** + SSE | 8087 |
 | notification-service *(commun)* | Spring Boot + PostgreSQL | 8088 |
+| budget-service | Spring Boot + PostgreSQL | 8089 |
 
 **Communications :** REST / OpenFeign (synchrone) · RabbitMQ (asynchrone) · SSE (alertes en direct vers l'admin). **Une base par microservice, aucune base partagée.** Cohérence : saga orchestrée + clés d'idempotence.
 

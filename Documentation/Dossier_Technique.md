@@ -186,9 +186,11 @@ Les consommateurs sont **idempotents** : un `eventId` déjà traité est ignoré
 | `wallet.created` | wallet | walletId, userId | account (mémorise l'état) |
 | `wallet.debited` | wallet | walletId, userId, amount, type | savings (arrondi si `PURCHASE`), fraud |
 | `wallet.credited` | wallet | walletId, userId, amount, type | fraud |
-| `expense.created` | expense | expenseId, groupId, payerId, title, amount, recurringId, occurrenceId | recurring (échéance créée, prochaine date) |
+| `expense.created` | expense | expenseId, groupId, payerId, title, amount, recurringId, occurrenceId | recurring (échéance créée, prochaine date), budget (ajoute au cumul) |
 | `expense.split.confirmed` | expense | expenseId, groupId, payerId, title, totalAmount, shares[] | settlement (crée les dettes) |
-| `expense.cancelled` | expense | expenseId | settlement (annule les dettes `UNPAID`) |
+| `expense.updated` | expense | expenseId, groupId, amount, category, expenseDate, previousAmount, previousCategory, previousExpenseDate | budget (corrige le cumul) |
+| `expense.cancelled` | expense | expenseId, groupId, amount, category, expenseDate | settlement (annule les dettes `UNPAID`), budget (retire du cumul) |
+| `budget.threshold-reached` | budget | budgetId, groupId, userId, budgetName, categoryName, usagePercent | notification |
 | `debt.created` | settlement | debtId, debtorId, creditorId, amount | notification |
 | `debt.settled` | settlement | debtId, expenseId, debtorId, creditorId, amount | expense (part → `PAID`), fraud, notification |
 | `settlement.failed` | settlement | debtId, debtorId, reason | notification |
@@ -260,7 +262,7 @@ Pour l'arrondi : le transfert `ROUNDUP` porte l'identifiant de l'événement sou
 | Chemin | Cible |
 |---|---|
 | `/api/users/**`, `/api/groups/**`, `/api/kyc/**` | `lb://USER-SERVICE` |
-| `/api/wallets/**` | `lb://WALLET-SERVICE` |
+| `/api/wallets/me`, `/api/wallets/me/**` | `lb://BUDGET-SERVICE` |
 | `/api/expenses/**` | `lb://EXPENSE-SERVICE` |
 | `/api/debts/**` | `lb://SETTLEMENT-SERVICE` |
 | `/api/recurring/**` | `lb://RECURRING-SERVICE` |
@@ -306,6 +308,9 @@ Conventions : JSON, pagination `?page=&size=`, erreurs `{timestamp, status, erro
 | DELETE | `/api/groups/{id}/members/{userId}` | Retirer / quitter | 204, 403, 404 |
 
 ### MS2 – wallet-service
+> Réalisé dans **budget-service** (port 8089, base `budget_db`). Les chemins `payments`, `payment-methods` et
+> `status` ne sont pas réalisés ; `/me/transfers` et `/savings-debits` (interne) ont été ajoutés.
+
 | Méthode | URI | Description | Codes |
 |---|---|---|---|
 | GET | `/api/wallets/me` | Mon portefeuille et mon solde | 200, 404 |
