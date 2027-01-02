@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tn.esprit.splitpay.user.auth.KeycloakAuthService;
+import tn.esprit.splitpay.user.dto.ChangePasswordRequest;
 import tn.esprit.splitpay.user.dto.CreateUserRequest;
 import tn.esprit.splitpay.user.dto.AdminUserStatusRequest;
 import tn.esprit.splitpay.user.dto.CurrentUserResponse;
@@ -42,10 +44,14 @@ public class UserController {
 
     private final UserService userService;
     private final CurrentUserProvider currentUserProvider;
+    private final KeycloakAuthService keycloakAuthService;
 
-    public UserController(UserService userService, CurrentUserProvider currentUserProvider) {
+    public UserController(UserService userService,
+                          CurrentUserProvider currentUserProvider,
+                          KeycloakAuthService keycloakAuthService) {
         this.userService = userService;
         this.currentUserProvider = currentUserProvider;
+        this.keycloakAuthService = keycloakAuthService;
     }
 
     @PostMapping
@@ -82,6 +88,23 @@ public class UserController {
     })
     public CurrentUserResponse updateMe(@Valid @RequestBody UpdateUserRequest request) {
         return userService.updateCurrentUser(currentUserProvider.requireCurrentUser(), request);
+    }
+
+    @PostMapping("/me/password")
+    @Operation(summary = "Change my password",
+            description = "Checks the current password, then replaces it in Keycloak. The passwords are never logged or stored here.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Password changed"),
+            @ApiResponse(responseCode = "400", description = "Wrong current password, or new password outside the policy", content = @Content),
+            @ApiResponse(responseCode = "503", description = "Keycloak unreachable or not configured", content = @Content)
+    })
+    public ResponseEntity<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        keycloakAuthService.changePassword(
+                currentUserProvider.keycloakId(),
+                currentUserProvider.requireCurrentUser().getEmail(),
+                request.currentPassword(),
+                request.newPassword());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping

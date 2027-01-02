@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import tn.esprit.splitpay.user.dto.TokenResponse;
+import tn.esprit.splitpay.user.exception.BadRequestException;
 import tn.esprit.splitpay.user.exception.ConflictException;
 import tn.esprit.splitpay.user.exception.UnauthorizedException;
 
@@ -112,6 +113,45 @@ class KeycloakAuthServiceTest {
 
         assertThatThrownBy(() -> service.provisionUser("alice@splitpay.tn", "password123", "Alice", "Doe"))
                 .isInstanceOf(ConflictException.class);
+        server.verify();
+    }
+
+    @Test
+    void changePassword_checksTheCurrentOneThenResetsTheCallersPassword() {
+        server.expect(requestTo(URI.create(TOKEN_ENDPOINT)))
+                .andRespond(withSuccess("""
+                        {"access_token":"a","refresh_token":"check-session","expires_in":300}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URI.create(REALM + "/protocol/openid-connect/revoke")))
+                .andRespond(withSuccess());
+        server.expect(requestTo(URI.create(TOKEN_ENDPOINT)))
+                .andRespond(withSuccess("""
+                        {"access_token":"admin-token","expires_in":300}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URI.create(USERS_ENDPOINT + "/kc-alice/reset-password")))
+                .andExpect(method(HttpMethod.PUT))
+                .andRespond(withStatus(HttpStatus.NO_CONTENT));
+
+        assertThatCode(() -> service.changePassword("kc-alice", "alice@splitpay.tn", "old-pass-1", "new-pass-1"))
+                .doesNotThrowAnyException();
+        server.verify();
+    }
+
+    @Test
+    void changePassword_withWrongCurrentPassword_isABadRequestAndResetsNothing() {
+        server.expect(requestTo(URI.create(TOKEN_ENDPOINT)))
+                .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+        assertThatThrownBy(() -> service.changePassword("kc-alice", "alice@splitpay.tn", "wrong", "new-pass-1"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("current password");
+        server.verify();
+    }
+
+    @Test
+    void changePassword_toTheSamePassword_isRefused() {
+        assertThatThrownBy(() -> service.changePassword("kc-alice", "alice@splitpay.tn", "same-pass", "same-pass"))
+                .isInstanceOf(BadRequestException.class);
         server.verify();
     }
 }

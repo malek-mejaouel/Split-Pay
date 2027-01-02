@@ -145,6 +145,51 @@ public class KeycloakAuthService {
         }
     }
 
+    /**
+     * Replaces the password of a signed-in user, after checking the current one.
+     * A wrong current password is a 400, not a 401: the caller's session is still valid.
+     *
+     * @param keycloakId the "sub" of the caller's own token, never a client-supplied id
+     */
+    public void changePassword(String keycloakId, String email, String currentPassword, String newPassword) {
+        requireConfigured();
+        if (currentPassword.equals(newPassword)) {
+            throw new BadRequestException("The new password must be different from the current one");
+        }
+
+        TokenResponse check;
+        try {
+            check = login(email, currentPassword);
+        } catch (UnauthorizedException ex) {
+            throw new BadRequestException("Your current password is incorrect");
+        }
+        // That login was only a check: do not leave its session open.
+        logout(check.refreshToken());
+
+        String adminToken = serviceAccountToken();
+        try {
+            client.put()
+                    .uri(properties.usersEndpoint() + "/{id}/reset-password", keycloakId)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("type", "password", "value", newPassword, "temporary", false))
+                    .retrieve()
+                    .onStatus(status -> status.value() == 400,
+                            (request, response) -> {
+                                throw new BadRequestException(
+                                        "The new password does not meet the password policy");
+                            })
+                    .onStatus(HttpStatusCode::isError,
+                            (request, response) -> {
+                                throw new ServiceUnavailableException(
+                                        "The identity provider could not change the password");
+                            })
+                    .toBodilessEntity();
+        } catch (ResourceAccessException ex) {
+            throw new ServiceUnavailableException("The identity provider is unreachable");
+        }
+    }
+
     // ---------------------------------------------------------------- internals
 
     private TokenResponse requestTokens(MultiValueMap<String, String> form, String invalidMessage) {
