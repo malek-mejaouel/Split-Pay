@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import { SavingsApiService } from '@app/core/api/savings-api.service';
+import { WalletApiService } from '@app/core/api/wallet-api.service';
 import { ClockService } from '@app/core/services/clock.service';
 import { ToastService } from '@app/core/services/toast.service';
 import type {
@@ -83,6 +84,7 @@ const PAGE_SIZE = 10;
 })
 export class SavingsPage {
   private readonly savings = inject(SavingsApiService);
+  private readonly walletApi = inject(WalletApiService);
   private readonly clock = inject(ClockService);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
@@ -377,6 +379,7 @@ export class SavingsPage {
     this.cancelContributionEdit();
     this.contribForm.reset({ amount: 10, contributionDate: todayIso(), description: '' });
     this.loadContributions();
+    this.loadWallet();
   }
 
   protected closeContributions(): void {
@@ -441,13 +444,22 @@ export class SavingsPage {
   }
 
   protected completeContribution(contribution: SavingsContributionDto): void {
+    if (this.paying()) {
+      return;
+    }
+    this.paying.set(true);
     this.savings.setContributionStatus(contribution.id, 'COMPLETED').subscribe({
       next: () => {
-        this.toast.success('Contribution completed — the goal was funded.');
+        this.paying.set(false);
+        this.toast.success('Paid from your wallet: the goal was funded.');
+        this.loadWallet();
         this.loadContributions();
         this.loadGoals();
       },
-      error: (error: unknown) => this.toast.error(this.describeError(error)),
+      error: (error: unknown) => {
+        this.paying.set(false);
+        this.toast.error(this.describeError(error));
+      },
     });
   }
 
@@ -468,6 +480,17 @@ export class SavingsPage {
         this.loadContributions();
       },
       error: (error: unknown) => this.toast.error(this.describeError(error)),
+    });
+  }
+
+  /** `null` while unknown. */
+  protected readonly walletBalance = signal<{ value: number } | null>(null);
+  protected readonly paying = signal(false);
+
+  private loadWallet(): void {
+    this.walletApi.summary().subscribe({
+      next: ({ balance }) => this.walletBalance.set({ value: balance }),
+      error: () => this.walletBalance.set(null),
     });
   }
 
@@ -520,10 +543,11 @@ export class SavingsPage {
   }
 
   protected money(value: number, decimals = 2): string {
-    return `$${value.toLocaleString('en-US', {
+    const amount = value.toLocaleString('en-US', {
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
-    })}`;
+    });
+    return `${amount} TND`;
   }
 
   protected entryText(entry: RoundUpEntry): string {

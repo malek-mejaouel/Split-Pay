@@ -1,42 +1,52 @@
-import type { CurrencyCode } from './user.model';
+export type TransactionDirection = 'IN' | 'OUT';
 
-export type TransactionDirection = 'in' | 'out';
+/** What a movement is about. `RECURRING` is an expense created from a recurring bill. */
+export type TransactionType =
+  | 'TOP_UP'
+  | 'TRANSFER'
+  | 'REPAYMENT'
+  | 'SAVINGS'
+  | 'EXPENSE'
+  | 'RECURRING'
+  | 'REFUND';
 
-export type WalletFilter = 'all' | 'in' | 'out';
-
-/** Wallet-service `WalletTransaction` DTO. */
+/** One line of the wallet activity (budget-service `TransactionResponse`). */
 export interface WalletTransaction {
   id: string;
   direction: TransactionDirection;
-  title: string;
-  subtitle: string;
-  emoji: string;
+  type: TransactionType;
   /** Always positive; `direction` carries the sign. */
   amount: number;
-  currency: CurrencyCode;
+  balanceAfter: number;
+  currency: string;
+  title: string;
+  note: string | null;
+  counterpartyId: string | null;
+  /** `EXPENSE-7`, `REPAYMENT-3`, `GOAL-<id>`. */
+  reference: string | null;
   occurredAt: string;
 }
 
-/** Aggregated wallet figures for the wallet page hero + stat cards. */
+/** Balance and totals of the current month (`GET /api/wallets/me`). */
 export interface WalletSummary {
+  walletId: string;
   balance: number;
-  currency: CurrencyCode;
+  currency: string;
   moneyIn: number;
   moneyOut: number;
-  transactionCount: number;
   monthlyDelta: number;
-  cardLast4: string;
+  transactionCount: number;
 }
 
-/** Payload for `POST /api/wallet/top-up`. */
-export interface TopUpRequest {
-  amount: number;
-  method: 'card' | 'bank';
-  cardLast4: string | null;
+export interface WalletTransactionQuery {
+  direction?: TransactionDirection;
+  type?: TransactionType;
+  page?: number;
+  size?: number;
 }
 
-/** Payload for `POST /api/wallet/transfer`. */
-export interface TransferRequest {
+/** Payload for `POST /api/wallets/me/transfers`. */
+export interface WalletTransferInput {
   toUserId: string;
   amount: number;
   note: string | null;

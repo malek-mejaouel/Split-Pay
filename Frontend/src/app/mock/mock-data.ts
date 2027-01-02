@@ -19,8 +19,6 @@ import type {
   TimelineEntry,
   User,
   UserStats,
-  WalletSummary,
-  WalletTransaction,
 } from '../models';
 
 /**
@@ -421,63 +419,6 @@ export const MOCK_SETTLEMENT_SUGGESTIONS: readonly SettlementSuggestion[] = [
 ];
 
 /* -------------------------------------------------------------------------- */
-/* Wallet (Wallet service)                                                    */
-/* -------------------------------------------------------------------------- */
-
-export const MOCK_WALLET_SUMMARY: WalletSummary = {
-  balance: 284.2,
-  currency: 'USD',
-  moneyIn: 624,
-  moneyOut: 339.8,
-  transactionCount: 12,
-  monthlyDelta: 140,
-  cardLast4: '4821',
-};
-
-export const MOCK_WALLET_TRANSACTIONS: readonly WalletTransaction[] = [
-  {
-    id: 'w-1',
-    direction: 'in',
-    title: 'From Nora Singh',
-    subtitle: 'Maple House settlement',
-    emoji: '💸',
-    amount: 32,
-    currency: 'USD',
-    occurredAt: daysAgo(1, 8, 20),
-  },
-  {
-    id: 'w-2',
-    direction: 'in',
-    title: 'Wallet top up',
-    subtitle: 'Visa ending 2024',
-    emoji: '🏦',
-    amount: 100,
-    currency: 'USD',
-    occurredAt: daysAgo(2, 11, 5),
-  },
-  {
-    id: 'w-3',
-    direction: 'out',
-    title: 'To Leo Kim',
-    subtitle: 'Late night noodles',
-    emoji: '🍜',
-    amount: 13.5,
-    currency: 'USD',
-    occurredAt: daysAgo(2, 21, 42),
-  },
-  {
-    id: 'w-4',
-    direction: 'out',
-    title: 'Round-up transfer',
-    subtitle: 'Summer in Lisbon',
-    emoji: '◌',
-    amount: 4.6,
-    currency: 'USD',
-    occurredAt: daysAgo(3, 19, 30),
-  },
-];
-
-/* -------------------------------------------------------------------------- */
 /* Recurring (Recurring service)                                              */
 /* -------------------------------------------------------------------------- */
 
@@ -606,6 +547,7 @@ export const MOCK_NOTIFICATIONS: readonly AppNotification[] = [
   {
     id: 'n-1',
     type: 'PAYMENT',
+    category: 'debts',
     emoji: '💸',
     tone: 'green',
     title: 'Payment received',
@@ -616,6 +558,7 @@ export const MOCK_NOTIFICATIONS: readonly AppNotification[] = [
   {
     id: 'n-2',
     type: 'REMINDER',
+    category: 'recurring',
     emoji: '🏡',
     tone: 'coral',
     title: 'Rent is due soon',
@@ -626,6 +569,7 @@ export const MOCK_NOTIFICATIONS: readonly AppNotification[] = [
   {
     id: 'n-3',
     type: 'EXPENSE',
+    category: 'expenses',
     emoji: '🍜',
     tone: 'violet',
     title: 'New expense from Leo',
@@ -636,6 +580,7 @@ export const MOCK_NOTIFICATIONS: readonly AppNotification[] = [
   {
     id: 'n-4',
     type: 'GOAL',
+    category: 'savings',
     emoji: '✦',
     tone: 'amber',
     title: 'Goal milestone',

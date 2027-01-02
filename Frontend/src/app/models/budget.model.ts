@@ -1,8 +1,3 @@
-import type { CurrencyCode } from './user.model';
-
-export type TransactionDirection = 'in' | 'out';
-
-export type WalletFilter = 'all' | 'in' | 'out';
 /** Status of a budget (budget-service `BudgetStatus`). */
 export type BudgetStatus = 'ACTIVE' | 'CLOSED' | 'CANCELLED';
 

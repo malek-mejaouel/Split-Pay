@@ -1,10 +1,10 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { environment } from '@env/environment';
 import { MOCK_NOTIFICATIONS, mockOf } from '../../mock';
-import type { AppNotification, NotificationBadge, NotificationFilter } from '../../models';
+import type { AppNotification, NotificationBadge } from '../../models';
 import { API_PREFIX } from '../constants/api-endpoints';
 
 /**
@@ -18,12 +18,12 @@ export class NotificationApiService {
     return `${environment.apiUrl}${API_PREFIX.notifications}`;
   }
 
-  list(filter: NotificationFilter = 'all'): Observable<AppNotification[]> {
+  /** The whole inbox, most recent first. */
+  list(): Observable<AppNotification[]> {
     if (!environment.liveNotifications) {
-      return mockOf(filterNotifications(filter));
+      return mockOf([...MOCK_NOTIFICATIONS]);
     }
-    const params = new HttpParams().set('filter', filter);
-    return this.http.get<AppNotification[]>(this.base, { params });
+    return this.http.get<AppNotification[]>(this.base);
   }
 
   markAllRead(): Observable<AppNotification[]> {
@@ -49,16 +49,5 @@ export class NotificationApiService {
       });
     }
     return this.http.get<NotificationBadge>(`${this.base}/badge`);
-  }
-}
-
-function filterNotifications(filter: NotificationFilter): AppNotification[] {
-  switch (filter) {
-    case 'payments':
-      return MOCK_NOTIFICATIONS.filter((item) => item.type === 'PAYMENT');
-    case 'reminders':
-      return MOCK_NOTIFICATIONS.filter((item) => item.type === 'REMINDER');
-    default:
-      return [...MOCK_NOTIFICATIONS];
   }
 }

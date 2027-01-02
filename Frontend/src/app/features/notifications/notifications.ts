@@ -2,11 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  effect,
   inject,
   signal,
 } from '@angular/core';
 
+import { environment } from '@env/environment';
 import { NotificationApiService } from '@app/core/api/notification-api.service';
 import { ClockService } from '@app/core/services/clock.service';
 import { NotificationService } from '@app/core/services/notification.service';
@@ -19,7 +19,23 @@ import { AppPageHeaderComponent } from '@app/shared/components/page-header/page-
 import { AppSkeletonComponent } from '@app/shared/components/skeleton/skeleton';
 import { AppTabsComponent, type TabItem } from '@app/shared/components/tabs/tabs';
 import { relativeTime } from '@app/shared/utils/date-format';
-import type { AppNotification, NotificationFilter, NotificationTone } from '@app/models';
+import type {
+  AppNotification,
+  NotificationCategory,
+  NotificationFilter,
+  NotificationTone,
+} from '@app/models';
+
+const CATEGORIES: readonly { id: NotificationCategory; label: string; emoji: string }[] = [
+  { id: 'wallet', label: 'Wallet', emoji: '💸' },
+  { id: 'expenses', label: 'Expenses', emoji: '🧾' },
+  { id: 'debts', label: 'Debts', emoji: '🤝' },
+  { id: 'budgets', label: 'Budgets', emoji: '📊' },
+  { id: 'recurring', label: 'Recurring', emoji: '🔁' },
+  { id: 'savings', label: 'Savings', emoji: '🎯' },
+  { id: 'households', label: 'Households', emoji: '🏡' },
+  { id: 'account', label: 'Account', emoji: '👤' },
+];
 
 /** Row view-model with the relative timestamp already resolved. */
 interface NotificationRow {
@@ -36,8 +52,8 @@ interface NotificationRow {
  * Inbox page — replaces the React `Notifications` screen.
  *
  * The React `read` flag (badge `3 → 0`) is now real: the shell unread dot is
- * cleared on arrival, and the filter badge reflects the unread items returned
- * by the notification service.
+ * cleared on arrival. The whole inbox is loaded once, so every category tab can
+ * show its own unread count.
  */
 @Component({
   selector: 'app-notifications-page',
@@ -63,7 +79,7 @@ interface NotificationRow {
     </app-page-header>
 
     <section appCard class="notification-list">
-      <app-tabs [items]="tabs()" [active]="filter()" (activeChange)="selectFilter($event)" />
+      <app-tabs [items]="tabs()" [(active)]="filter" />
 
       @if (loading()) {
         <app-skeleton />
@@ -74,12 +90,20 @@ interface NotificationRow {
           [retryable]="true"
           (retried)="reload()"
         />
-      } @else if (items().length === 0) {
-        <app-empty-state
-          emoji="🔔"
-          title="You’re all caught up"
-          message="New payments and reminders will land here."
-        />
+      } @else if (rows().length === 0) {
+        @if (category(); as c) {
+          <app-empty-state
+            [emoji]="c.emoji"
+            [title]="'Nothing in ' + c.label + ' yet'"
+            message="New notifications of this category will land here."
+          />
+        } @else {
+          <app-empty-state
+            emoji="🔔"
+            title="You’re all caught up"
+            message="Payments, budgets, recurring bills and more will land here."
+          />
+        }
       } @else {
         @for (item of rows(); track item.id) {
           <div [class]="item.read ? 'notification-row' : 'notification-row new'">
@@ -108,10 +132,14 @@ export class NotificationsPage {
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
 
-  /** List rows, with the relative timestamp resolved from the frozen clock. */
+  protected readonly category = computed(() => CATEGORIES.find(({ id }) => id === this.filter()));
+
+  /** Rows of the selected tab. Real notifications need the real clock, not the frozen demo one. */
   protected readonly rows = computed<readonly NotificationRow[]>(() => {
-    const now = this.clock.now();
-    return this.items().map((item) => ({
+    const now = environment.liveNotifications ? new Date() : this.clock.now();
+    const filter = this.filter();
+    const shown = this.items().filter((item) => filter === 'all' || item.category === filter);
+    return shown.map((item) => ({
       id: item.id,
       emoji: item.emoji,
       tone: item.tone,
@@ -122,33 +150,23 @@ export class NotificationsPage {
     }));
   });
 
-  /** Unread rows currently shown — drives the "All" tab badge. */
-  private readonly unread = computed(() => this.items().filter((item) => !item.read).length);
 
-  protected readonly tabs = computed<readonly TabItem<NotificationFilter>[]>(() => [
-    { id: 'all', label: 'All', badge: this.unread() },
-    { id: 'payments', label: 'Payments' },
-    { id: 'reminders', label: 'Reminders' },
-  ]);
+  protected readonly tabs = computed<readonly TabItem<NotificationFilter>[]>(() => {
+    const unread = this.items().filter((item) => !item.read);
+    return [
+      { id: 'all', label: 'All', badge: unread.length },
+      ...CATEGORIES.map(({ id, label }) => ({
+        id,
+        label,
+        badge: unread.filter((item) => item.category === id).length,
+      })),
+    ];
+  });
 
   constructor() {
     // The React shell cleared the unread dot when you opened the inbox.
     this.notifications.setUnread(0);
-
-    // Reloads whenever the active filter tab changes.
-    effect(() => {
-      this.load(this.filter());
-    });
-  }
-
-  protected selectFilter(value: string): void {
-    if (value === 'all' || value === 'payments' || value === 'reminders') {
-      this.filter.set(value);
-    }
-  }
-
-  protected reload(): void {
-    this.load(this.filter());
+    this.reload();
   }
 
   protected markAllRead(): void {
@@ -177,10 +195,10 @@ export class NotificationsPage {
     });
   }
 
-  private load(filter: NotificationFilter): void {
+  protected reload(): void {
     this.loading.set(true);
     this.error.set(false);
-    this.api.list(filter).subscribe({
+    this.api.list().subscribe({
       next: (items) => {
         this.items.set(items);
         this.loading.set(false);

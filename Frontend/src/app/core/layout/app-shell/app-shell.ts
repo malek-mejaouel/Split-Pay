@@ -74,6 +74,7 @@ export class AppShellComponent {
     { path: '/households', label: 'Households', icon: 'users' },
     { path: '/expenses', label: 'Expenses', icon: 'receipt' },
     { path: '/debts', label: 'Debts', icon: 'send' },
+    { path: '/budgets', label: 'Budgets', icon: 'calendar' },
     { path: '/wallet', label: 'Wallet', icon: 'wallet' },
     { path: '/recurring', label: 'Recurring', icon: 'repeat' },
     { path: '/savings', label: 'Savings', icon: 'target' },

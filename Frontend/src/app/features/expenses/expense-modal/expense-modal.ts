@@ -6,6 +6,7 @@ import { type Observable, finalize, of, switchMap, tap } from 'rxjs';
 
 import { ExpenseApiService } from '@app/core/api/expense-api.service';
 import { GroupApiService } from '@app/core/api/group-api.service';
+import { WalletApiService } from '@app/core/api/wallet-api.service';
 import { ToastService } from '@app/core/services/toast.service';
 import { UiModalService } from '@app/core/services/ui-modal.service';
 import type {
@@ -144,6 +145,20 @@ const TITLES: Record<Step, string> = {
                   <input type="text" formControlName="description" maxlength="500" />
                 </label>
               </div>
+              @if (payerIsYou()) {
+                <label class="wallet-pay">
+                  <input type="checkbox" formControlName="paidFromWallet" />
+                  <span>
+                    Pay from my wallet
+                    @if (walletBalance(); as balance) {
+                      <small>Available: {{ money(balance.value) }}</small>
+                    }
+                  </span>
+                </label>
+                @if (walletTooLow()) {
+                  <small class="form-error">Your balance is too low. Top up your wallet or untick the box.</small>
+                }
+              }
               @if (noGroup()) {
                 <p class="form-error">
                   Expenses live in a household.
@@ -280,6 +295,7 @@ export class ExpenseModalComponent {
   private readonly groupApi = inject(GroupApiService);
   private readonly modals = inject(UiModalService);
   private readonly toast = inject(ToastService);
+  private readonly walletApi = inject(WalletApiService);
 
   private readonly context = this.modals.expenseContext();
   private readonly initial = this.context.expense ?? null;
@@ -321,6 +337,7 @@ export class ExpenseModalComponent {
     expenseDate: [this.initial?.expenseDate ?? localIsoDate(new Date()), Validators.required],
     groupId: [this.initial?.groupId ?? this.context.groupId ?? '', Validators.required],
     payerId: [this.initial?.payerId ?? '', Validators.required],
+    paidFromWallet: [this.initial?.paidFromWallet ?? false],
   });
   private readonly formChanges = toSignal(this.form.valueChanges);
 
@@ -332,10 +349,35 @@ export class ExpenseModalComponent {
   protected readonly totalCents = computed(() => this.amountCents() ?? 0);
   protected readonly categoryEmoji = computed(() => categoryOption(this.value().category).emoji);
 
+  /** `null` while unknown: the page then lets the wallet decide. */
+  protected readonly walletBalance = signal<{ value: number } | null>(null);
+  protected readonly payerIsYou = computed(() =>
+    this.members().some((member) => member.you && member.userId === this.value().payerId),
+  );
+  /** Somebody else's wallet is never switched on here, only kept as it was. */
+  private readonly paidFromWallet = computed(() => {
+    if (this.payerIsYou()) {
+      return this.value().paidFromWallet;
+    }
+    const current = this.saved();
+    return current !== null && current.paidFromWallet && current.payerId === this.value().payerId;
+  });
+  protected readonly walletTooLow = computed(() => {
+    const balance = this.walletBalance();
+    if (balance === null || !this.payerIsYou() || !this.value().paidFromWallet) {
+      return false;
+    }
+    const current = this.saved();
+    const alreadyPaid =
+      current !== null && current.paidFromWallet && current.payerId === this.value().payerId ? current.amount : 0;
+    return this.totalCents() - Math.round(alreadyPaid * 100) > Math.round(balance.value * 100);
+  });
+
   protected readonly detailsReady = computed(() => {
     const value = this.value();
     return (
       this.amountCents() !== null &&
+      !this.walletTooLow() &&
       value.title.trim().length > 0 &&
       value.expenseDate !== '' &&
       this.members().some((member) => member.userId === value.payerId)
@@ -379,6 +421,10 @@ export class ExpenseModalComponent {
       // The service refuses to move an expense to another household.
       this.form.controls.groupId.disable();
     }
+    this.walletApi.summary().subscribe({
+      next: ({ balance }) => this.walletBalance.set({ value: balance }),
+      error: () => undefined,
+    });
     this.groupApi.list().subscribe({
       next: (groups) => {
         this.groups.set(groups);
@@ -458,7 +504,7 @@ export class ExpenseModalComponent {
   }
 
   protected saveDetails(): void {
-    this.run(this.persist(), () => {
+    this.run(this.persist(true), () => {
       this.toast.success('Expense updated');
       this.close();
     });
@@ -492,10 +538,11 @@ export class ExpenseModalComponent {
   }
 
   /**
-   * Creates the expense, or sends only what changed since the last save. A
+   * Creates the expense, or sends only what changed since the last save
+   * (`resend` also repeats a wallet payment that was refused for lack of money). A
    * retry after a refused split therefore never creates a second expense.
    */
-  private persist(): Observable<Expense> {
+  private persist(resend = false): Observable<Expense> {
     const value = this.value();
     const input: ExpenseInput = {
       groupId: value.groupId,
@@ -506,6 +553,7 @@ export class ExpenseModalComponent {
       category: value.category,
       expenseDate: value.expenseDate,
       splitType: this.splitType(),
+      paidFromWallet: this.paidFromWallet(),
     };
     const current = this.saved();
     if (!current) {
@@ -513,10 +561,19 @@ export class ExpenseModalComponent {
         tap((expense) => {
           this.saved.set(expense);
           this.form.controls.groupId.disable();
+          const budget = expense.budgetCheck;
+          if (budget && !budget.withinCeiling) {
+            const category = categoryOption(expense.category).label;
+            this.toast.info(
+              `Over budget: ${category} had ${money(budget.availableAmount)} left of ${money(budget.allocatedAmount)}.`,
+            );
+          }
         }),
       );
     }
     const detailsChanged =
+      (resend && input.paidFromWallet) ||
+      input.paidFromWallet !== current.paidFromWallet ||
       input.payerId !== current.payerId ||
       input.title !== current.title ||
       input.description !== (current.description || null) ||

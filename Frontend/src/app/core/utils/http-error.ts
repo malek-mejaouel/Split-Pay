@@ -52,6 +52,10 @@ export function toUserMessage(error: unknown): string {
     case 409:
       return fromServer ?? 'That conflicts with something that already exists.';
     case 422:
+      // Short code relayed by settlement-service when the wallet refuses a repayment.
+      if (fromServer?.includes('INSUFFICIENT_FUNDS')) {
+        return 'Your wallet balance is too low. Top up your wallet and try again.';
+      }
       return fromServer ?? 'Some fields need to be corrected.';
     case 429:
       return 'Too many requests — give it a few seconds.';

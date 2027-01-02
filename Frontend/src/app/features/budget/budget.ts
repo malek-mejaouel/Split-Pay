@@ -1,15 +1,17 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import type { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import type { Subscription } from 'rxjs';
 
 import { BudgetApiService } from '@app/core/api/budget-api.service';
-import { environment } from '@env/environment';
+import { GroupApiService } from '@app/core/api/group-api.service';
 import type {
   BudgetCategoryDto,
   BudgetCategoryInput,
   BudgetDto,
   BudgetStatus,
   CreateBudgetInput,
+  GroupSummary,
   UpdateBudgetInput,
 } from '@app/models';
 import { AppButtonComponent } from '@app/shared/components/button/button';
@@ -19,13 +21,9 @@ import { AppErrorStateComponent } from '@app/shared/components/error-state/error
 import { AppPageHeaderComponent } from '@app/shared/components/page-header/page-header';
 import { AppSkeletonComponent } from '@app/shared/components/skeleton/skeleton';
 import { AppTabsComponent, type TabItem } from '@app/shared/components/tabs/tabs';
+import { EXPENSE_CATEGORIES, money } from '@app/shared/utils/expense-format';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-interface GroupOption {
-  id: string;
-  name: string;
-}
 
 interface BudgetForm {
   groupId: string;
@@ -69,8 +67,8 @@ const emptyForm = (groupId = ''): BudgetForm => ({
       gap: 14px;
       padding: 18px;
       border-radius: 16px;
-      background: var(--surface-1, #1e1e24);
-      border: 1px solid rgba(255,255,255,.08);
+      background: var(--surface);
+      border: 1px solid var(--line);
     }
 
     .budget-head {
@@ -82,7 +80,7 @@ const emptyForm = (groupId = ''): BudgetForm => ({
     }
 
     .budget-title { display: grid; gap: 4px; }
-    .budget-title h2 { margin: 0; font-size: 20px; color: var(--ink, #fff); }
+    .budget-title h2 { margin: 0; font-size: 20px; color: var(--ink); }
     .budget-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; opacity: .75; }
 
     .pill {
@@ -92,50 +90,50 @@ const emptyForm = (groupId = ''): BudgetForm => ({
       font-size: 11px;
       font-weight: 700;
       letter-spacing: .04em;
-      background: rgba(124, 92, 255, .18);
-      color: #b9a7ff;
+      background: var(--primary-soft);
+      color: var(--primary);
     }
-    .pill.closed { background: rgba(255,255,255,.12); color: #ccc; }
-    .pill.cancelled { background: rgba(255, 107, 107, .16); color: #ff8f8f; }
+    .pill.closed { background: var(--surface-2); color: var(--muted); }
+    .pill.cancelled { background: var(--coral-soft); color: var(--coral); }
 
     .budget-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
     .btn-sm {
       padding: 7px 12px;
       border-radius: 10px;
-      border: 1px solid rgba(255,255,255,.14);
+      border: 1px solid var(--line);
       background: transparent;
-      color: var(--ink, #fff);
+      color: var(--ink);
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
     }
-    .btn-sm:hover { background: rgba(255,255,255,.07); }
-    .btn-sm.primary { background: #6c4cf5; border-color: #6c4cf5; }
-    .btn-sm.danger { color: #ff8f8f; border-color: rgba(255,107,107,.35); }
+    .btn-sm:hover { background: var(--surface-2); }
+    .btn-sm.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-sm.danger { color: var(--coral); border-color: var(--coral); }
     .btn-sm:disabled { opacity: .45; cursor: not-allowed; }
 
     .progress {
       height: 8px;
       border-radius: 999px;
-      background: rgba(255,255,255,.08);
+      background: var(--surface-2);
       overflow: hidden;
     }
     .progress .bar {
       height: 100%;
-      background: linear-gradient(90deg, #7c5cff, #a78bfa);
+      background: var(--primary);
       border-radius: 999px;
       transition: width .25s ease;
     }
 
     .figures { margin: 0; font-size: 13px; opacity: .85; }
-    .figures strong { color: #fff; }
+    .figures strong { color: var(--ink); }
 
     .cats {
       list-style: none;
       margin: 0;
       padding: 12px 0 0;
-      border-top: 1px solid rgba(255,255,255,.08);
+      border-top: 1px solid var(--line);
       display: grid;
       gap: 8px;
     }
@@ -147,10 +145,10 @@ const emptyForm = (groupId = ''): BudgetForm => ({
       font-size: 13px;
       padding: 8px 10px;
       border-radius: 10px;
-      background: rgba(255,255,255,.03);
+      background: var(--surface-2);
     }
-    .cats li.over { border: 1px solid rgba(255,107,107,.35); }
-    .cats li.over .cat-pct { color: #ff8f8f; font-weight: 700; }
+    .cats li.over { border: 1px solid var(--coral); }
+    .cats li.over .cat-pct { color: var(--coral); font-weight: 700; }
     .cat-name { font-weight: 600; }
 
     /* Modals */
@@ -159,7 +157,7 @@ const emptyForm = (groupId = ''): BudgetForm => ({
       display: flex; align-items: center; justify-content: center; z-index: 1000;
     }
     .modal {
-      background: #1e1e24; color: #fff; width: min(620px, 94vw);
+      background: var(--surface); color: var(--ink); width: min(620px, 94vw);
       max-height: 90vh; overflow: auto; border-radius: 16px;
       padding: 20px; display: grid; gap: 12px;
       box-shadow: 0 20px 60px rgba(0,0,0,.5);
@@ -169,31 +167,44 @@ const emptyForm = (groupId = ''): BudgetForm => ({
     .modal label { display: grid; gap: 6px; font-size: 13px; }
     .modal input, .modal select, .modal textarea {
       width: 100%; padding: 8px 10px; border-radius: 8px;
-      border: 1px solid rgba(255,255,255,.18); background: #15151a; color: #fff;
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink);
     }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .cat-row { display: grid; grid-template-columns: 1.3fr .8fr 1fr auto; gap: 8px; align-items: end; }
     .icon-btn {
-      background: transparent; border: 0; color: #fff; font-size: 18px;
+      background: transparent; border: 0; color: var(--ink); font-size: 18px;
       line-height: 1; cursor: pointer; padding: 6px 10px; border-radius: 8px;
     }
-    .icon-btn:hover { background: rgba(255,255,255,.08); }
-    .error { color: #ff6b6b; font-size: 13px; margin: 0; }
+    .icon-btn:hover { background: var(--surface-2); }
+    .error { color: var(--coral); font-size: 13px; margin: 0; }
     .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
     .cat-manage-list { display: grid; gap: 10px; }
     .cat-manage-item {
       display: grid; gap: 8px; padding: 10px; border-radius: 10px;
-      background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08);
+      background: var(--surface-2); border: 1px solid var(--line);
     }
   `],
   template: `
     <app-page-header
       eyebrow="SPEND WITH A PLAN"
-      title="Group budgets"
-      subtitle="Track limits, categories, and alerts."
+      title="Budgets"
+      subtitle="Set a ceiling per category. Your household’s expenses count towards it."
     >
       <button appButton icon="plus" (click)="openCreate()">New budget</button>
     </app-page-header>
+
+    @if (groups().length > 0) {
+      <section appCard class="debts-toolbar">
+        <label class="debts-field">
+          <span>Household</span>
+          <select (change)="selectGroup($event)">
+            @for (group of groups(); track group.id) {
+              <option [value]="group.id" [selected]="group.id === groupId()">{{ group.name }}</option>
+            }
+          </select>
+        </label>
+      </section>
+    }
 
     <app-tabs [items]="tabs" [(active)]="statusFilter" />
 
@@ -205,6 +216,12 @@ const emptyForm = (groupId = ''): BudgetForm => ({
         message="Try again in a moment."
         [retryable]="true"
         (retried)="reload()"
+      />
+    } @else if (groups().length === 0) {
+      <app-empty-state
+        emoji="🏠"
+        title="No household yet"
+        message="Create or join a household to plan a budget together."
       />
     } @else if (budgets().length === 0) {
       <app-empty-state
@@ -224,13 +241,13 @@ const emptyForm = (groupId = ''): BudgetForm => ({
                     {{ b.status }}
                   </span>
                   <span>{{ b.startDate }} → {{ b.endDate }}</span>
-                  <span>seuil {{ b.alertThresholdPercent }}%</span>
+                  <span>alert at {{ b.alertThresholdPercent }}%</span>
                 </div>
               </div>
 
               <div class="budget-actions">
                 <button type="button" class="btn-sm" (click)="toggleDetails(b.id)">
-                  {{ expandedId() === b.id ? 'Masquer' : 'Détails' }}
+                  {{ expandedId() === b.id ? 'Hide' : 'Details' }}
                 </button>
 
                 <button
@@ -239,7 +256,7 @@ const emptyForm = (groupId = ''): BudgetForm => ({
                   [disabled]="b.status !== 'ACTIVE'"
                   (click)="openEdit(b)"
                 >
-                  Modifier
+                  Edit
                 </button>
 
                 <button
@@ -247,17 +264,17 @@ const emptyForm = (groupId = ''): BudgetForm => ({
                   class="btn-sm"
                   (click)="openCategories(b)"
                 >
-                  Catégories
+                  Categories
                 </button>
 
                 @if (b.status === 'ACTIVE') {
-                  <button type="button" class="btn-sm" (click)="changeStatus(b, 'CLOSED')">Clôturer</button>
-                  <button type="button" class="btn-sm" (click)="changeStatus(b, 'CANCELLED')">Annuler</button>
+                  <button type="button" class="btn-sm" (click)="changeStatus(b, 'CLOSED')">Close</button>
+                  <button type="button" class="btn-sm" (click)="changeStatus(b, 'CANCELLED')">Cancel</button>
                 } @else {
-                  <button type="button" class="btn-sm" (click)="changeStatus(b, 'ACTIVE')">Réactiver</button>
+                  <button type="button" class="btn-sm" (click)="changeStatus(b, 'ACTIVE')">Reactivate</button>
                 }
 
-                <button type="button" class="btn-sm danger" (click)="removeBudget(b)">Supprimer</button>
+                <button type="button" class="btn-sm danger" (click)="removeBudget(b)">Delete</button>
               </div>
             </div>
 
@@ -268,9 +285,9 @@ const emptyForm = (groupId = ''): BudgetForm => ({
             <p class="figures">
               <strong>{{ money(b.spentAmount) }}</strong>
               / {{ money(b.totalAmount) }}
-              · reste {{ money(remaining(b)) }}
-              · alloué {{ money(b.allocatedAmount) }}
-              · non alloué {{ money(b.unallocatedAmount) }}
+              · {{ money(remaining(b)) }} left
+              · {{ money(b.allocatedAmount) }} allocated
+              · {{ money(b.unallocatedAmount) }} unallocated
             </p>
 
             @if (expandedId() === b.id) {
@@ -285,7 +302,7 @@ const emptyForm = (groupId = ''): BudgetForm => ({
                   }
                 </ul>
               } @else {
-                <p class="figures">Aucune catégorie pour ce budget.</p>
+                <p class="figures">This budget has no category yet.</p>
               }
             }
           </section>
@@ -303,12 +320,12 @@ const emptyForm = (groupId = ''): BudgetForm => ({
           </header>
 
           @if (groups().length === 0) {
-            <p class="error">Aucun groupe trouvé. Créez d'abord un groupe dans Households.</p>
+            <p class="error">No household yet. Create one in Households first.</p>
           } @else {
             <label>
-              Group
+              Household
               <select [value]="form().groupId" (change)="updateSelect('groupId', $event)">
-                <option value="" disabled>Select a group…</option>
+                <option value="" disabled>Select a household…</option>
                 @for (g of groups(); track g.id) {
                   <option [value]="g.id">{{ g.name }}</option>
                 }
@@ -352,8 +369,13 @@ const emptyForm = (groupId = ''): BudgetForm => ({
             @for (cat of form().categories; track $index) {
               <div class="cat-row">
                 <label>
-                  Name
-                  <input type="text" [value]="cat.categoryName" (input)="updateCategory($index, 'categoryName', $event)" maxlength="100" />
+                  Category
+                  <select (change)="updateCategory($index, 'categoryName', $event)">
+                    @if (!cat.categoryName) { <option value="" selected disabled>Choose…</option> }
+                    @for (label of categoryChoices(cat.categoryName); track label) {
+                      <option [value]="label" [selected]="isCategory(label, cat.categoryName)">{{ label }}</option>
+                    }
+                  </select>
                 </label>
                 <label>
                   Ceiling
@@ -385,7 +407,7 @@ const emptyForm = (groupId = ''): BudgetForm => ({
       <div class="modal-backdrop" (click)="closeEdit()">
         <div class="modal" (click)="$event.stopPropagation()">
           <header>
-            <h3>Modifier le budget</h3>
+            <h3>Edit budget</h3>
             <button type="button" class="icon-btn" (click)="closeEdit()">✕</button>
           </header>
 
@@ -419,9 +441,9 @@ const emptyForm = (groupId = ''): BudgetForm => ({
           @if (formError()) { <p class="error">{{ formError() }}</p> }
 
           <div class="actions">
-            <button type="button" class="btn-sm" (click)="closeEdit()" [disabled]="saving()">Annuler</button>
+            <button type="button" class="btn-sm" (click)="closeEdit()" [disabled]="saving()">Cancel</button>
             <button type="button" class="btn-sm primary" (click)="submitEdit()" [disabled]="saving()">
-              {{ saving() ? 'Enregistrement…' : 'Enregistrer' }}
+              {{ saving() ? 'Saving…' : 'Save' }}
             </button>
           </div>
         </div>
@@ -433,12 +455,12 @@ const emptyForm = (groupId = ''): BudgetForm => ({
       <div class="modal-backdrop" (click)="closeCategories()">
         <div class="modal" (click)="$event.stopPropagation()">
           <header>
-            <h3>Catégories · {{ b.name }}</h3>
+            <h3>Categories · {{ b.name }}</h3>
             <button type="button" class="icon-btn" (click)="closeCategories()">✕</button>
           </header>
 
           @if (b.status !== 'ACTIVE') {
-            <p class="error">Seul un budget ACTIVE peut être modifié.</p>
+            <p class="error">Only an active budget can be edited.</p>
           }
 
           <div class="cat-manage-list">
@@ -446,11 +468,16 @@ const emptyForm = (groupId = ''): BudgetForm => ({
               <div class="cat-manage-item">
                 <div class="row">
                   <label>
-                    Nom
-                    <input type="text" [value]="c.categoryName" [disabled]="b.status !== 'ACTIVE'" (input)="updateExistingCategory(c.id, 'categoryName', $event)" />
+                    Category
+                    <select [disabled]="b.status !== 'ACTIVE'" (change)="updateExistingCategory(c.id, 'categoryName', $event)">
+                      @if (!c.categoryName) { <option value="" selected disabled>Choose…</option> }
+                      @for (label of categoryChoices(c.categoryName); track label) {
+                        <option [value]="label" [selected]="isCategory(label, c.categoryName)">{{ label }}</option>
+                      }
+                    </select>
                   </label>
                   <label>
-                    Plafond
+                    Ceiling
                     <input type="number" min="0.01" step="0.01" [value]="c.allocatedAmount" [disabled]="b.status !== 'ACTIVE'" (input)="updateExistingCategory(c.id, 'allocatedAmount', $event)" />
                   </label>
                 </div>
@@ -460,8 +487,8 @@ const emptyForm = (groupId = ''): BudgetForm => ({
                 </label>
                 @if (b.status === 'ACTIVE') {
                   <div class="actions">
-                    <button type="button" class="btn-sm danger" (click)="deleteCategory(b, c)">Supprimer</button>
-                    <button type="button" class="btn-sm primary" (click)="saveCategory(b, c)">Enregistrer</button>
+                    <button type="button" class="btn-sm danger" (click)="deleteCategory(b, c)">Delete</button>
+                    <button type="button" class="btn-sm primary" (click)="saveCategory(b, c)">Save</button>
                   </div>
                 }
               </div>
@@ -469,15 +496,20 @@ const emptyForm = (groupId = ''): BudgetForm => ({
           </div>
 
           @if (b.status === 'ACTIVE') {
-            <hr style="border-color: rgba(255,255,255,.1); width: 100%;" />
-            <strong>Ajouter une catégorie</strong>
+            <hr style="border-color: var(--line); width: 100%;" />
+            <strong>Add a category</strong>
             <div class="row">
               <label>
-                Nom
-                <input type="text" [value]="newCategory().categoryName" (input)="updateNewCategory('categoryName', $event)" maxlength="100" />
+                Category
+                <select (change)="updateNewCategory('categoryName', $event)">
+                  @if (!newCategory().categoryName) { <option value="" selected disabled>Choose…</option> }
+                  @for (label of categoryChoices(newCategory().categoryName); track label) {
+                    <option [value]="label" [selected]="isCategory(label, newCategory().categoryName)">{{ label }}</option>
+                  }
+                </select>
               </label>
               <label>
-                Plafond
+                Ceiling
                 <input type="number" min="0.01" step="0.01" [value]="newCategory().allocatedAmount" (input)="updateNewCategory('allocatedAmount', $event)" />
               </label>
             </div>
@@ -490,7 +522,7 @@ const emptyForm = (groupId = ''): BudgetForm => ({
 
             <div class="actions">
               <button type="button" class="btn-sm primary" (click)="createCategory(b)" [disabled]="saving()">
-                {{ saving() ? 'Ajout…' : 'Ajouter' }}
+                {{ saving() ? 'Adding…' : 'Add' }}
               </button>
             </div>
           }
@@ -501,11 +533,11 @@ const emptyForm = (groupId = ''): BudgetForm => ({
 })
 export class BudgetPage {
   private readonly api = inject(BudgetApiService);
-  private readonly http = inject(HttpClient);
+  private readonly groupApi = inject(GroupApiService);
   private readonly route = inject(ActivatedRoute);
 
   protected readonly groupId = signal<string | null>(null);
-  protected readonly groups = signal<GroupOption[]>([]);
+  protected readonly groups = signal<GroupSummary[]>([]);
 
   protected readonly tabs: readonly TabItem<BudgetStatus | 'all'>[] = [
     { id: 'all', label: 'All' },
@@ -547,62 +579,48 @@ export class BudgetPage {
 
     this.loadGroups();
 
-    effect(() => {
+    effect((onCleanup) => {
       const gid = this.groupId();
       const status = this.statusFilter();
-      if (!gid || !UUID_RE.test(gid)) return;
-      this.load(gid, status === 'all' ? undefined : status);
+      if (!gid || this.groups().length === 0) return;
+      // untracked: the HTTP interceptors read the session signals.
+      const request = untracked(() => this.load(gid, status === 'all' ? undefined : status));
+      onCleanup(() => request.unsubscribe());
     });
   }
 
-  /* ---------- Groupes ---------- */
+  /* ---------- Households ---------- */
 
-  private loadGroups(): void {
-    const endpoints = [
-      `${environment.apiUrl}/api/groups`,
-      `${environment.apiUrl}/api/users/me/groups`,
-    ];
-    const tryNext = (index: number): void => {
-      if (index >= endpoints.length) {
-        this.groups.set([]);
-        if (!this.groupId()) this.loading.set(false);
-        return;
-      }
-      this.http.get<unknown>(endpoints[index]).subscribe({
-        next: (res) => {
-          const list = this.extractArray(res);
-          const options: GroupOption[] = list.map((item) => {
-            const rec = item as Record<string, unknown>;
-            const rawId = rec['id'] ?? rec['groupId'] ?? rec['uuid'];
-            const id = typeof rawId === 'string' ? rawId : '';
-            const rawName = rec['name'] ?? rec['groupName'] ?? rec['title'];
-            const name = typeof rawName === 'string' && rawName.trim() ? rawName : 'Group';
-            return { id, name };
-          }).filter((g) => UUID_RE.test(g.id));
-
-          this.groups.set(options);
-          if (!this.groupId() && options.length > 0) this.groupId.set(options[0].id);
-          else if (!this.groupId() && options.length === 0) {
-            this.loading.set(false);
-            this.budgets.set([]);
-          }
-        },
-        error: () => tryNext(index + 1),
-      });
-    };
-    tryNext(0);
+  protected loadGroups(): void {
+    this.loading.set(true);
+    this.error.set(false);
+    this.groupApi.list().subscribe({
+      next: (groups) => {
+        this.groups.set(groups);
+        const current = groups.find((group) => group.id === this.groupId()) ?? groups[0];
+        this.groupId.set(current?.id ?? null);
+        if (!current) this.loading.set(false);
+      },
+      error: () => {
+        this.error.set(true);
+        this.loading.set(false);
+      },
+    });
   }
 
-  private extractArray(res: unknown): unknown[] {
-    if (Array.isArray(res)) return res;
-    if (res && typeof res === 'object') {
-      const rec = res as Record<string, unknown>;
-      for (const key of ['content', 'items', 'groups', 'data', 'results']) {
-        const val = rec[key];
-        if (Array.isArray(val)) return val;
-      }
-    }
-    return [];
+  protected selectGroup(event: Event): void {
+    this.groupId.set((event.target as HTMLSelectElement).value);
+  }
+
+  /** Categories of the expense form, plus the current one when it is something else. */
+  protected categoryChoices(current: string): string[] {
+    const labels = EXPENSE_CATEGORIES.map((option) => option.label);
+    const known = labels.some((label) => label.toLowerCase() === current.toLowerCase());
+    return current && !known ? [...labels, current] : labels;
+  }
+
+  protected isCategory(label: string, current: string): boolean {
+    return label.toLowerCase() === current.toLowerCase();
   }
 
   /* ---------- Create ---------- */
@@ -767,15 +785,15 @@ export class BudgetPage {
   protected changeStatus(b: BudgetDto, status: BudgetStatus): void {
     this.api.setStatus(b.id, status).subscribe({
       next: () => this.reload(),
-      error: (err) => alert(this.extractError(err)),
+      error: () => undefined, // shown by errorInterceptor
     });
   }
 
   protected removeBudget(b: BudgetDto): void {
-    if (!confirm(`Supprimer le budget "${b.name}" ?`)) return;
+    if (!confirm(`Delete the budget "${b.name}"?`)) return;
     this.api.delete(b.id).subscribe({
       next: () => this.reload(),
-      error: (err) => alert(this.extractError(err)),
+      error: () => undefined, // shown by errorInterceptor
     });
   }
 
@@ -815,8 +833,8 @@ export class BudgetPage {
   protected saveCategory(b: BudgetDto, c: BudgetCategoryDto): void {
     const draft = this.categoryDrafts()[c.id];
     if (!draft) return;
-    if (!draft.categoryName.trim()) return alert('Nom de catégorie requis.');
-    if (!Number.isFinite(draft.allocatedAmount) || draft.allocatedAmount <= 0) return alert('Plafond > 0 requis.');
+    if (!draft.categoryName.trim()) return this.formError.set('Category is required.');
+    if (!Number.isFinite(draft.allocatedAmount) || draft.allocatedAmount <= 0) return this.formError.set('The ceiling must be greater than 0.');
 
     this.saving.set(true);
     this.api.updateCategory(b.id, c.id, {
@@ -836,7 +854,7 @@ export class BudgetPage {
   }
 
   protected deleteCategory(b: BudgetDto, c: BudgetCategoryDto): void {
-    if (!confirm(`Supprimer la catégorie "${c.categoryName}" ?`)) return;
+    if (!confirm(`Delete the category "${c.categoryName}"?`)) return;
     this.api.deleteCategory(b.id, c.id).subscribe({
       next: () => this.refreshOneBudget(b.id),
       error: (err) => this.formError.set(this.extractError(err)),
@@ -853,8 +871,8 @@ export class BudgetPage {
 
   protected createCategory(b: BudgetDto): void {
     const c = this.newCategory();
-    if (!c.categoryName.trim()) return this.formError.set('Nom de catégorie requis.');
-    if (!Number.isFinite(c.allocatedAmount) || c.allocatedAmount <= 0) return this.formError.set('Plafond > 0 requis.');
+    if (!c.categoryName.trim()) return this.formError.set('Category is required.');
+    if (!Number.isFinite(c.allocatedAmount) || c.allocatedAmount <= 0) return this.formError.set('The ceiling must be greater than 0.');
 
     this.saving.set(true);
     this.formError.set(null);
@@ -903,7 +921,7 @@ export class BudgetPage {
 
   protected reload(): void {
     const gid = this.groupId();
-    if (!gid) return;
+    if (!gid || this.groups().length === 0) return this.loadGroups();
     const s = this.statusFilter();
     this.load(gid, s === 'all' ? undefined : s);
   }
@@ -916,14 +934,12 @@ export class BudgetPage {
     return Math.max(0, b.totalAmount - b.spentAmount);
   }
 
-  protected money(v: number): string {
-    return `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  }
+  protected readonly money = money;
 
-  private load(groupId: string, status?: BudgetStatus): void {
+  private load(groupId: string, status?: BudgetStatus): Subscription {
     this.loading.set(true);
     this.error.set(false);
-    this.api.list(groupId, status).subscribe({
+    return this.api.list(groupId, status).subscribe({
       next: (items) => {
         this.budgets.set(items);
         this.loading.set(false);
@@ -943,8 +959,8 @@ export class BudgetPage {
       if (typeof msg === 'string' && msg.trim()) return msg;
     }
     if (err.status === 403) return 'You are not a member of this group.';
-    if (err.status === 409) return 'Conflit : chevauchement de période ou plafonds dépassant le total.';
-    if (err.status === 400) return 'Données invalides.';
-    return 'Une erreur est survenue.';
+    if (err.status === 409) return 'This period overlaps another active budget, or the ceilings exceed the total.';
+    if (err.status === 400) return 'Some values are invalid.';
+    return 'Something went wrong. Try again.';
   }
 }

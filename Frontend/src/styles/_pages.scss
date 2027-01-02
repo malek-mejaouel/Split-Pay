@@ -326,6 +326,20 @@
   border-radius: 50%;
   border: 40px solid rgba(108, 75, 255, 0.4);
 }
+.wallet-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wallet-filter select {
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 10px;
+}
 .wallet-stat {
   grid-column: span 5;
   padding: 20px;
@@ -389,6 +403,9 @@
   border-radius: 8px;
   padding: 1px 5px;
   margin-left: 3px;
+}
+.notification-list .tabs {
+  flex-wrap: wrap;
 }
 .recurring-summary {
   padding: 23px;

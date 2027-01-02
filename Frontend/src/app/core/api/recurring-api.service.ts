@@ -85,9 +85,12 @@ export class RecurringApiService {
   /**
    * `POST /api/recurring/occurrences/{id}/trigger` — creates the expense of this
    * due date. `CREATED` follows once recurring-service hears `expense.created`.
+   * `paidFromWallet` charges the signed-in payer's wallet.
    */
-  triggerOccurrence(id: string): Observable<RecurringOccurrenceDto> {
-    return this.http.post<RecurringOccurrenceDto>(`${this.base}/occurrences/${id}/trigger`, {});
+  triggerOccurrence(id: string, paidFromWallet: boolean): Observable<RecurringOccurrenceDto> {
+    return this.http.post<RecurringOccurrenceDto>(`${this.base}/occurrences/${id}/trigger`, {}, {
+      params: { paidFromWallet },
+    });
   }
 
   /** Follows the pagination until the last page. */

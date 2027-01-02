@@ -368,6 +368,13 @@
         message="Add the first one with the form above."
       />
     } @else {
+      <label class="wallet-pay">
+        <input type="checkbox" [checked]="payFromWallet()" (change)="onPayFromWallet($event)" />
+        <span>
+          Pay from my wallet
+          <small>Charges your wallet when you create the expense of a due date</small>
+        </span>
+      </label>
       <div class="contrib-list">
         @for (item of occurrences(); track item.id) {
           <div class="contrib-row">

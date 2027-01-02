@@ -263,7 +263,7 @@
               [invalid]="invalid('targetAmount')"
             />
             @if (invalid('targetAmount')) {
-              <small class="validation">At least $1.00.</small>
+              <small class="validation">At least 1.00 TND.</small>
             }
           </label>
           <label>
@@ -301,8 +301,8 @@
     </div>
 
     <p class="modal-intro">
-      The goal moves to <b>Cancelled</b> and keeps its contribution history. You won’t be able to
-      fund it again.
+      The goal moves to <b>Cancelled</b> and keeps its contribution history. What you paid
+      from your wallet goes back to it. You won’t be able to fund this goal again.
     </p>
 
     <div class="modal-footer">
@@ -369,6 +369,12 @@
       </div>
     </form>
 
+    @if (walletBalance(); as balance) {
+      <p class="split-hint">
+        Wallet balance: {{ money(balance.value) }}. A pending contribution is taken from your wallet when you pay it.
+      </p>
+    }
+
     <div class="contrib-head">
       <strong>History</strong>
       <select [value]="contribStatus()" (change)="onContribStatusChange($event)">
@@ -406,8 +412,8 @@
 
             <div class="contrib-actions">
               @if (item.status === 'PENDING') {
-                <button appButton variant="ghost" icon="check" (click)="completeContribution(item)">
-                  Complete
+                <button appButton variant="ghost" icon="wallet" [disabled]="paying()" (click)="completeContribution(item)">
+                  Pay from wallet
                 </button>
                 <button appButton variant="ghost" icon="edit" (click)="editContribution(item)">
                   Edit

@@ -14,8 +14,10 @@ export const API_PREFIX = {
   groups: '/api/groups',
   /** Account service — admin identity verification queue. */
   kyc: '/api/kyc',
-  /** Wallet service — balance, top-up, transfers, transactions. */
+  /** Wallet (budget-service) — balance, top-ups, transfers, transactions. */
   wallet: '/api/wallets',
+  /** Budget service — household budgets, categories and ceilings. */
+  budgets: '/api/budgets',
   /** Expense service — expenses and split shares. */
   expenses: '/api/expenses',
   /** Settlement service — smart settle, one-click payments (backend base path /api/debts). */

@@ -68,6 +68,22 @@
   font-size: 9px;
   font-weight: 700;
 }
+.wallet-pay,
+.expense-form .wallet-pay {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.wallet-pay small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  color: var(--muted);
+}
 .amount-input {
   flex-direction: row !important;
   justify-content: center;

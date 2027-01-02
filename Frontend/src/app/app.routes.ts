@@ -58,6 +58,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/wallet/wallet').then((m) => m.WalletPage),
       },
       {
+        path: 'budgets',
+        title: 'SplitPay · Budgets',
+        loadComponent: () => import('./features/budget/budget').then((m) => m.BudgetPage),
+      },
+      {
         path: 'recurring',
         title: 'SplitPay · Recurring',
         loadComponent: () => import('./features/recurring/recurring').then((m) => m.RecurringPage),

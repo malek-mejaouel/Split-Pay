@@ -13,10 +13,11 @@ import { forkJoin, of, switchMap } from 'rxjs';
 import { DashboardApiService } from '@app/core/api/dashboard-api.service';
 import { ExpenseApiService } from '@app/core/api/expense-api.service';
 import { GroupApiService } from '@app/core/api/group-api.service';
+import { WalletApiService } from '@app/core/api/wallet-api.service';
 import { ClockService } from '@app/core/services/clock.service';
 import { AuthService } from '@app/core/services/auth.service';
 import { UiModalService } from '@app/core/services/ui-modal.service';
-import type { DashboardData, Expense, GroupMember } from '@app/models';
+import type { DashboardData, Expense, GroupMember, WalletSummary } from '@app/models';
 import { AppActivityItemComponent } from '@app/shared/components/activity-item/activity-item';
 import { AppAvatarStackComponent } from '@app/shared/components/avatar-stack/avatar-stack';
 import { AppButtonComponent } from '@app/shared/components/button/button';
@@ -67,7 +68,8 @@ interface GoalView {
  *
  * "Recent activity" shows the real expenses of the user's households
  * (expense-service). The other cards come from the aggregated `DashboardData`
- * payload, still mocked while `useMockData` is on.
+ * payload, still mocked while `useMockData` is on,
+ * except the wallet balance, which is always real.
  */
 @Component({
   selector: 'app-dashboard-page',
@@ -114,11 +116,20 @@ interface GoalView {
               <button type="button"><app-icon name="more" /></button>
             </div>
             <div class="balance-number">
-              <sup>$</sup>{{ balance().whole }}<span>.{{ balance().cents }}</span>
+              @if (wallet(); as w) {
+                {{ balance().whole }}<span>.{{ balance().cents }} {{ w.currency }}</span>
+              } @else {
+                —
+              }
             </div>
             <div class="balance-change">
-              <app-icon name="arrowUp" [size]="14" /> {{ d.balance.changePercent }}%
-              <span>this month</span>
+              @if (wallet(); as w) {
+                <app-icon [name]="w.monthlyDelta < 0 ? 'arrowDown' : 'arrowUp'" [size]="14" />
+                {{ walletMoney(w.monthlyDelta) }}
+                <span>this month</span>
+              } @else {
+                <span>{{ walletFailed() ? 'Wallet unavailable' : 'Loading…' }}</span>
+              }
             </div>
             <div class="balance-actions">
               <button type="button" (click)="modals.openExpense()">
@@ -274,6 +285,7 @@ export class DashboardPage {
   private readonly dashboardApi = inject(DashboardApiService);
   private readonly expenseApi = inject(ExpenseApiService);
   private readonly groupApi = inject(GroupApiService);
+  private readonly walletApi = inject(WalletApiService);
   private readonly clock = inject(ClockService);
   private readonly auth = inject(AuthService);
   protected readonly modals = inject(UiModalService);
@@ -284,17 +296,19 @@ export class DashboardPage {
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
   protected readonly dashboard = signal<DashboardData | null>(null);
+  /** Real balance, even while the other cards are mocked. */
+  protected readonly wallet = signal<WalletSummary | null>(null);
+  protected readonly walletFailed = signal(false);
+  protected readonly walletMoney = expenseMoney;
 
   /** Header date is always the real system date, even while mock data is enabled. */
   protected readonly eyebrow = computed(() => longDayLabelUpper(new Date()));
 
   protected readonly balance = computed(() => {
-    const value = this.dashboard()?.balance.balance ?? 0;
-    const whole = Math.floor(value);
-    const cents = Math.round((value - whole) * 100)
-      .toString()
-      .padStart(2, '0');
-    return { whole: whole.toLocaleString('en-US'), cents };
+    const [whole, cents] = (this.wallet()?.balance ?? 0)
+      .toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 })
+      .split('.');
+    return { whole, cents };
   });
 
   protected readonly netBalance = computed(() => {
@@ -345,7 +359,12 @@ export class DashboardPage {
       this.modals.expensesVersion();
       // untracked: the HTTP interceptors read the session signals.
       const request = untracked(() => this.loadActivity());
-      onCleanup(() => request.unsubscribe());
+      // An expense paid from the wallet is charged a moment after it is saved.
+      const timer = setTimeout(() => this.loadWallet(), 1500);
+      onCleanup(() => {
+        request.unsubscribe();
+        clearTimeout(timer);
+      });
     });
   }
 
@@ -408,7 +427,18 @@ export class DashboardPage {
     };
   }
 
+  private loadWallet(): void {
+    this.walletApi.summary().subscribe({
+      next: (value) => {
+        this.wallet.set(value);
+        this.walletFailed.set(false);
+      },
+      error: () => this.walletFailed.set(true),
+    });
+  }
+
   protected load(): void {
+    this.loadWallet();
     this.loading.set(true);
     this.error.set(false);
     this.dashboardApi.get().subscribe({

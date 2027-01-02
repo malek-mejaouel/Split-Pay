@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { forkJoin, of, switchMap } from 'rxjs';
 
 import { SettlementApiService } from '@app/core/api/settlement-api.service';
+import { WalletApiService } from '@app/core/api/wallet-api.service';
 import { AuthService } from '@app/core/services/auth.service';
 import { UiModalService } from '@app/core/services/ui-modal.service';
 import type { DebtDto, GroupMember } from '@app/models';
@@ -106,7 +107,9 @@ import { type DebtPerson, SettlementPeopleService } from '../settlement-people.s
             </span>
             <div>
               <strong>SplitPay wallet</strong>
-              <small>The transfer is confirmed by your wallet</small>
+              <small>
+                {{ walletBalance() === null ? 'The transfer is confirmed by your wallet' : 'Available: ' + walletBalance() }}
+              </small>
             </div>
             <span appTag tone="green">INSTANT</span>
             <app-icon name="chevron" />
@@ -135,6 +138,9 @@ export class SettleModalComponent {
   private readonly auth = inject(AuthService);
   private readonly modals = inject(UiModalService);
   private readonly router = inject(Router);
+  private readonly walletApi = inject(WalletApiService);
+
+  protected readonly walletBalance = signal<string | null>(null);
 
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
@@ -152,6 +158,10 @@ export class SettleModalComponent {
   }));
 
   constructor() {
+    this.walletApi.summary().subscribe({
+      next: ({ balance, currency }) => this.walletBalance.set(this.money(balance, currency)),
+      error: () => undefined,
+    });
     this.settlements.listDebts({ role: 'DEBTOR' }).pipe(
       switchMap((debts) => {
         const open = debts.filter((debt) =>

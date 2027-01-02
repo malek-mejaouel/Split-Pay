@@ -180,8 +180,9 @@ function devHeaderValue(url: string, identity: string, storage: TokenStorageServ
   ) {
     return identity;
   }
-  // expense-service relays the header to account-service to check the household members.
-  if (url.startsWith(`${environment.apiUrl}${API_PREFIX.expenses}`)) {
+  // These services relay the header to account-service to check the household members.
+  if ([API_PREFIX.expenses, API_PREFIX.budgets]
+    .some((prefix) => url.startsWith(`${environment.apiUrl}${prefix}`))) {
     return identity;
   }
   return storage.user()?.id ?? identity;

@@ -408,6 +408,12 @@ export class RecurringPage {
   }
 
   protected readonly triggering = signal(false);
+  /** Applies to the next expense created from a due date. */
+  protected readonly payFromWallet = signal(false);
+
+  protected onPayFromWallet(event: Event): void {
+    this.payFromWallet.set((event.target as HTMLInputElement).checked);
+  }
 
   /** Creates the expense of a due date, then opens it so the payer can split it. */
   protected createExpense(item: RecurringOccurrenceDto): void {
@@ -416,7 +422,7 @@ export class RecurringPage {
     }
     this.triggering.set(true);
     this.recurring
-      .triggerOccurrence(item.id)
+      .triggerOccurrence(item.id, this.payFromWallet())
       .pipe(
         switchMap((occurrence) => this.expenses.get(Number(occurrence.expenseId))),
         finalize(() => this.triggering.set(false)),

@@ -36,11 +36,22 @@ export interface Expense {
   /** Recurring rule and due date this expense comes from, when created by recurring-service. */
   recurringId: string | null;
   occurrenceId: string | null;
+  /** The payer's SplitPay wallet is charged for it. */
+  paidFromWallet: boolean;
   createdAt: string;
   confirmedAt: string | null;
   allocatedAmount: number;
   remainingAmount: number;
   shares: ExpenseShare[];
+  /** Only set on creation, when a household budget covers the expense. */
+  budgetCheck?: ExpenseBudgetCheck | null;
+}
+
+/** Budget of the category just before the expense was recorded. */
+export interface ExpenseBudgetCheck {
+  allocatedAmount: number;
+  availableAmount: number;
+  withinCeiling: boolean;
 }
 
 /** Payload for `POST /api/expenses` and `PUT /api/expenses/{id}`. */
@@ -53,6 +64,8 @@ export interface ExpenseInput {
   category: string;
   expenseDate: string;
   splitType: SplitType;
+  /** Only the payer can ask for it, and only for their own wallet. */
+  paidFromWallet: boolean;
 }
 
 /** One participant of `POST /api/expenses/{id}/split`. */
