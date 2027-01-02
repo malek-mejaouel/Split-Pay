@@ -1,7 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
+import { GroupApiService } from '@app/core/api/group-api.service';
+import { SavingsApiService } from '@app/core/api/savings-api.service';
 import { AuthService } from '@app/core/services/auth.service';
+import { PreferencesService } from '@app/core/services/preferences.service';
 import { ThemeService } from '@app/core/services/theme.service';
 import { ToastService } from '@app/core/services/toast.service';
 import { AppAvatarComponent } from '@app/shared/components/avatar/avatar';
@@ -11,20 +15,20 @@ import { IconComponent } from '@app/shared/components/icon/icon';
 import { AppPageHeaderComponent } from '@app/shared/components/page-header/page-header';
 import { AppSwitchComponent } from '@app/shared/components/switch/switch';
 import { AppTagComponent } from '@app/shared/components/tag/tag';
-import type { UserStats } from '@app/models';
+import { BASE_CURRENCY, CURRENCIES, exchangeRates } from '@app/shared/utils/currency';
+import { squareImage } from '@app/shared/utils/square-image';
+import type { CurrencyCode } from '@app/models';
+import { PasswordFormComponent } from './password-form';
 
-/**
- * Profile & settings — replaces the React `Profile` screen.
- *
- * The old `dark` / `setDark` / `setScreen` props are gone: the theme comes from
- * `ThemeService` and sign-out goes through `AuthService.logout()`, which owns
- * the navigation. The editable personal details are a typed reactive form.
- */
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+
+/** Profile & settings: identity, real counters, preferences and password. */
 @Component({
   selector: 'app-profile-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
+    RouterLink,
     AppPageHeaderComponent,
     AppCardComponent,
     AppButtonComponent,
@@ -32,6 +36,7 @@ import type { UserStats } from '@app/models';
     AppSwitchComponent,
     AppTagComponent,
     IconComponent,
+    PasswordFormComponent,
   ],
   template: `
     <app-page-header
@@ -65,18 +70,18 @@ import type { UserStats } from '@app/models';
           <span appTag tone="violet">VERIFIED STUDENT</span>
         }
         <div class="profile-stats">
-          <div>
-            <strong>{{ stats()?.households ?? 0 }}</strong>
-            <span>Households</span>
-          </div>
-          <div>
-            <strong>{{ stats()?.splits ?? 0 }}</strong>
-            <span>Splits</span>
-          </div>
-          <div>
-            <strong>{{ stats()?.friends ?? 0 }}</strong>
-            <span>Friends</span>
-          </div>
+          <a routerLink="/households">
+            <strong>{{ households() ?? '—' }}</strong>
+            <span>{{ households() === 1 ? 'Household' : 'Households' }}</span>
+          </a>
+          <a routerLink="/savings">
+            <strong>{{ activeGoals() ?? '—' }}</strong>
+            <span>Active goals</span>
+          </a>
+          <a routerLink="/savings">
+            <strong>{{ reachedGoals() ?? '—' }}</strong>
+            <span>Goals reached</span>
+          </a>
         </div>
         <button appButton variant="secondary" icon="edit" type="button" (click)="toggleEditing()">
           {{ editing() ? 'Close editor' : 'Edit profile' }}
@@ -91,31 +96,29 @@ import type { UserStats } from '@app/models';
                 <h2>Personal details</h2>
                 <p>This is how friends recognize you in SplitPay.</p>
               </div>
-              <span appTag tone="green">SAVED</span>
             </div>
-            <form class="profile-form-grid" [formGroup]="form" (ngSubmit)="save()">
-              <label>
-                Full name
-                <input formControlName="fullName" />
-              </label>
-              <label>
-                SplitPay handle
-                <input formControlName="handle" />
-              </label>
-              <label>
-                Email address
-                <!-- Owned by user-service: the API refuses to change it. -->
-                <input type="email" formControlName="email" readonly />
-              </label>
-              <label>
-                Phone number
-                <input type="tel" formControlName="phone" />
-              </label>
+            <form [formGroup]="form" (ngSubmit)="save()">
+              <div class="profile-form-grid">
+                <label>
+                  Full name
+                  <input formControlName="fullName" autocomplete="name" />
+                  @if (form.controls.fullName.touched && form.controls.fullName.invalid) {
+                    <small class="field-error">Please enter your full name</small>
+                  }
+                </label>
+                <label>
+                  Email address
+                  <input type="email" [value]="user()?.email ?? ''" readonly />
+                  <small>Used to sign in, it cannot be changed here</small>
+                </label>
+              </div>
+              <div class="profile-form-actions">
+                <button appButton variant="ghost" type="button" (click)="toggleEditing()">Cancel</button>
+                <button appButton icon="check" type="submit" [disabled]="saving()">
+                  {{ saving() ? 'Saving…' : 'Save changes' }}
+                </button>
+              </div>
             </form>
-            <div class="profile-form-actions">
-              <button appButton variant="ghost" type="button" (click)="cancel()">Cancel</button>
-              <button appButton icon="check" type="button" (click)="save()">Save changes</button>
-            </div>
           </section>
         }
 
@@ -129,7 +132,12 @@ import type { UserStats } from '@app/models';
               <strong>Dark mode</strong>
               <small>Easy on the eyes at night</small>
             </div>
-            <button appSwitch [checked]="theme.isDark()" (checkedChange)="onDarkChange($event)"></button>
+            <button
+              appSwitch
+              aria-label="Dark mode"
+              [checked]="theme.isDark()"
+              (checkedChange)="onDarkChange($event)"
+            ></button>
           </div>
           <div class="setting-row">
             <span class="setting-icon">
@@ -137,12 +145,19 @@ import type { UserStats } from '@app/models';
             </span>
             <div>
               <strong>Push notifications</strong>
-              <small>Payments, reminders, and requests</small>
+              <small>
+                {{
+                  preferences.liveNotifications()
+                    ? 'New notifications pop up on every page'
+                    : 'Only shown on the Notifications page'
+                }}
+              </small>
             </div>
             <button
               appSwitch
-              [checked]="pushEnabled()"
-              (checkedChange)="pushEnabled.set($event)"
+              aria-label="Push notifications"
+              [checked]="preferences.liveNotifications()"
+              (checkedChange)="preferences.setLiveNotifications($event)"
             ></button>
           </div>
           <div class="setting-row">
@@ -150,25 +165,52 @@ import type { UserStats } from '@app/models';
               <app-icon name="wallet" />
             </span>
             <div>
-              <strong>Default currency</strong>
-              <small>{{ user()?.defaultCurrency ?? 'USD' }} · US Dollar</small>
+              <strong>Display currency</strong>
+              @if (rateLabel(); as rate) {
+                <small>
+                  Approximate: {{ rate }}. Payments stay in {{ base }}.
+                  <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">
+                    Rates By Exchange Rate API
+                  </a>
+                </small>
+              } @else {
+                <small>Used for the amounts shown across the site</small>
+              }
             </div>
-            <app-icon name="chevron" />
+            <select
+              class="setting-select"
+              aria-label="Display currency"
+              (change)="onCurrencyChange($event)"
+            >
+              @for (option of currencies; track option.code) {
+                <option [value]="option.code" [selected]="option.code === preferences.currency()">
+                  {{ option.label }}
+                </option>
+              }
+            </select>
           </div>
         </section>
 
         <section appCard class="settings-card">
           <h2>Security & privacy</h2>
-          <div class="setting-row">
+          <button
+            class="setting-row setting-button"
+            type="button"
+            [attr.aria-expanded]="changingPassword()"
+            (click)="changingPassword.set(!changingPassword())"
+          >
             <span class="setting-icon">
               <app-icon name="lock" />
             </span>
             <div>
-              <strong>Security</strong>
-              <small>Passcode, biometrics, and devices</small>
+              <strong>Password</strong>
+              <small>Change the password you sign in with</small>
             </div>
-            <app-icon name="chevron" />
-          </div>
+            <app-icon name="chevron" [class.open]="changingPassword()" />
+          </button>
+          @if (changingPassword()) {
+            <app-password-form (closed)="changingPassword.set(false)" />
+          }
           <div class="setting-row">
             <span class="setting-icon">
               <app-icon name="users" />
@@ -190,55 +232,55 @@ import type { UserStats } from '@app/models';
 })
 export class ProfilePage {
   protected readonly theme = inject(ThemeService);
+  protected readonly preferences = inject(PreferencesService);
 
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
 
   protected readonly user = this.auth.user;
-  protected readonly stats = signal<UserStats | null>(null);
   protected readonly editing = signal(false);
-  protected readonly pushEnabled = signal(true);
+  protected readonly saving = signal(false);
+  protected readonly changingPassword = signal(false);
+
+  /** `null` while loading, or when the service could not answer. */
+  protected readonly households = signal<number | null>(null);
+  protected readonly activeGoals = signal<number | null>(null);
+  protected readonly reachedGoals = signal<number | null>(null);
+
+  protected readonly base = BASE_CURRENCY;
+  protected readonly currencies = CURRENCIES;
+  protected readonly rateLabel = computed(() => {
+    const currency = this.preferences.currency();
+    return currency === BASE_CURRENCY
+      ? null
+      : `1 ${BASE_CURRENCY} ≈ ${exchangeRates()[currency].toFixed(3)} ${currency}`;
+  });
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
-    fullName: ['', Validators.required],
-    handle: [''],
-    email: ['', [Validators.required, Validators.email]],
-    phone: [''],
+    fullName: ['', [Validators.required, Validators.pattern(/\S/)]],
   });
 
   constructor() {
-    const user = this.auth.user();
-    this.form.patchValue({
-      fullName: user?.fullName ?? '',
-      handle: user?.handle ?? '',
-      email: user?.email ?? '',
-      phone: user?.phone ?? '',
-    });
-
-    this.auth.getStats().subscribe({
-      next: (stats) => this.stats.set(stats),
-      error: () => {
-        /* the error interceptor already surfaced a toast */
-      },
-    });
+    const savings = inject(SavingsApiService);
+    // Errors are already toasted by the error interceptor: the counter just stays on "—".
+    const ignore = () => undefined;
+    inject(GroupApiService)
+      .list()
+      .subscribe({ next: (groups) => this.households.set(groups.length), error: ignore });
+    savings
+      .listGoals({ status: 'IN_PROGRESS', size: 1 })
+      .subscribe({ next: (page) => this.activeGoals.set(page.totalElements), error: ignore });
+    savings
+      .listGoals({ status: 'REACHED', size: 1 })
+      .subscribe({ next: (page) => this.reachedGoals.set(page.totalElements), error: ignore });
   }
 
   protected toggleEditing(): void {
+    this.form.reset({ fullName: this.user()?.fullName ?? '' });
     this.editing.update((value) => !value);
   }
 
-  protected cancel(): void {
-    this.editing.set(false);
-    const user = this.auth.user();
-    this.form.patchValue({
-      fullName: user?.fullName ?? '',
-      handle: user?.handle ?? '',
-      email: user?.email ?? '',
-      phone: user?.phone ?? '',
-    });
-  }
-
-  protected onPhotoSelected(event: Event): void {
+  protected async onPhotoSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
@@ -249,21 +291,16 @@ export class ProfilePage {
       this.toast.error('Choose an image file');
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      this.toast.error('Profile images must be 2 MB or smaller');
+    if (file.size > MAX_PHOTO_BYTES) {
+      this.toast.error('Profile images must be 10 MB or smaller');
       return;
     }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const current = this.auth.user();
-      if (typeof reader.result === 'string' && current) {
-        this.auth.setAvatar(reader.result);
-        this.toast.success('Profile photo updated on this device');
-      }
-    };
-    reader.onerror = () => this.toast.error('Could not read this image');
-    reader.readAsDataURL(file);
+    try {
+      this.auth.setAvatar(await squareImage(file));
+      this.toast.success('Profile photo updated on this device');
+    } catch {
+      this.toast.error('Could not read this image');
+    }
   }
 
   protected save(): void {
@@ -271,20 +308,27 @@ export class ProfilePage {
       this.form.markAllAsTouched();
       return;
     }
-    const { fullName, handle, email, phone } = this.form.getRawValue();
-    this.auth.updateProfile({ fullName, handle, email, phone }).subscribe({
+    if (this.saving()) {
+      return;
+    }
+    this.saving.set(true);
+    this.auth.updateProfile(this.form.getRawValue()).subscribe({
       next: () => {
+        this.saving.set(false);
         this.toast.success('Profile updated');
         this.editing.set(false);
       },
-      error: () => {
-        /* the error interceptor already surfaced a toast */
-      },
+      // The error interceptor already surfaced a toast.
+      error: () => this.saving.set(false),
     });
   }
 
   protected onDarkChange(value: boolean): void {
     this.theme.set(value ? 'dark' : 'light');
+  }
+
+  protected onCurrencyChange(event: Event): void {
+    this.preferences.setCurrency((event.target as HTMLSelectElement).value as CurrencyCode);
   }
 
   protected logout(): void {

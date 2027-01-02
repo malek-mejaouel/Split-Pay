@@ -28,9 +28,9 @@ import {
   EXPENSE_CURRENCY,
   categoryOption,
   localIsoDate,
-  money,
   parseHundredths,
 } from '@app/shared/utils/expense-format';
+import { exactMoney as money } from '@app/shared/utils/currency';
 
 type Step = 'details' | 'split' | 'review';
 

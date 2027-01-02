@@ -19,31 +19,6 @@ export interface SavingsGoal {
   primary: boolean;
 }
 
-/** One round-up captured on a card payment. */
-export interface RoundUpEntry {
-  id: string;
-  title: string;
-  emoji: string;
-  /** Amount actually paid by card. */
-  paid: number;
-  /** Amount the payment was rounded up to. */
-  roundedTo: number;
-  /** Difference credited to savings. */
-  savedAmount: number;
-  occurredAt: string;
-}
-
-/** Aggregated round-up figures for the current month. */
-export interface RoundUpSummary {
-  monthTotal: number;
-  multiplier: number;
-  /** Daily totals, oldest first, used to draw the mini chart. */
-  dailySeries: number[];
-  fromLabel: string;
-  toLabel: string;
-  currency: CurrencyCode;
-}
-
 /** Payload for `POST /api/savings/{goalId}/contribute`. */
 export interface ContributionRequest {
   amount: number;

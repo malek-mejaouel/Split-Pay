@@ -30,6 +30,7 @@ import { AppPageHeaderComponent } from '@app/shared/components/page-header/page-
 import { AppSkeletonComponent } from '@app/shared/components/skeleton/skeleton';
 import { AppTagComponent, type TagTone } from '@app/shared/components/tag/tag';
 import { type DebtPerson, SettlementPeopleService } from '../settlement-people.service';
+import { chargeMoney, displayMoney } from '@app/shared/utils/currency';
 
 const STATUS_LABELS: Record<DebtStatus, string> = {
   PENDING: 'Pending',
@@ -234,7 +235,7 @@ export class DebtsPage {
         this.busy.set(false);
         this.toast.success(method === 'WALLET'
           ? 'Wallet transfer requested — the debt updates once the wallet confirms.'
-          : `Cash payment of ${this.money(repayment.amount, debt.currency)} recorded, waiting for confirmation.`);
+          : `Cash payment of ${this.charge(repayment.amount, debt.currency)} recorded, waiting for confirmation.`);
         this.refreshActive(debt.id);
         if (method === 'WALLET') {
           setTimeout(() => this.refreshActive(debt.id), 2500);
@@ -376,7 +377,12 @@ export class DebtsPage {
   }
 
   protected money(value: number | null | undefined, currency = 'TND'): string {
-    return `${(value ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} ${currency}`;
+    return displayMoney(value ?? 0, currency, 3);
+  }
+
+  /** Amount that is or was really paid, with its display equivalent. */
+  protected charge(value: number | null | undefined, currency = 'TND'): string {
+    return chargeMoney(value ?? 0, currency, 3);
   }
 
   protected shortDate(value: string | null | undefined): string {

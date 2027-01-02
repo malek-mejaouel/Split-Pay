@@ -30,6 +30,7 @@ import { AppPageHeaderComponent } from '@app/shared/components/page-header/page-
 import { AppSkeletonComponent } from '@app/shared/components/skeleton/skeleton';
 import { AppSwitchComponent } from '@app/shared/components/switch/switch';
 import { AppTagComponent, type TagTone } from '@app/shared/components/tag/tag';
+import { displayMoney, toBase } from '@app/shared/utils/currency';
 import { calendarDayDiff, dueLabel, shortDate } from '@app/shared/utils/date-format';
 
 type StatusFilter = 'ALL' | 'ACTIVE' | 'PAUSED';
@@ -124,19 +125,15 @@ export class RecurringPage {
 
   protected readonly activeCount = computed(() => this.rules().filter((rule) => rule.active).length);
 
-  /** Total charged over the next 30 days, one entry per currency. */
+  /** Total charged over the next 30 days, in the display currency. */
   protected readonly next30Days = computed(() => {
     const limit = addDays(this.today, 30);
-    const totals = new Map<string, number>();
-    for (const rule of this.rules()) {
-      const charges = dueDates(rule, this.today, limit).length;
-      if (charges > 0) {
-        totals.set(rule.currency, (totals.get(rule.currency) ?? 0) + charges * rule.amount);
-      }
-    }
-    return totals.size === 0
-      ? this.money(0, 'TND')
-      : [...totals].map(([currency, total]) => this.money(total, currency)).join(' + ');
+    const total = this.rules().reduce(
+      (sum, rule) =>
+        sum + toBase(dueDates(rule, this.today, limit).length * rule.amount, rule.currency),
+      0,
+    );
+    return displayMoney(total);
   });
 
   protected readonly calendar = computed(() => {
@@ -506,11 +503,7 @@ export class RecurringPage {
   }
 
   protected money(value: number, currency: string): string {
-    const amount = value.toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
-    return `${amount} ${currency}`;
+    return displayMoney(value, currency);
   }
 
   private setRules(rules: RecurringRuleDto[]): void {

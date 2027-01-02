@@ -25,7 +25,9 @@ export const errorInterceptor: HttpInterceptorFn = (request, next) => {
         const noDebtsInHousehold = error.status === 403
           && request.url.endsWith('/simplification')
           && request.method === 'GET';
-        if (error.status !== 401 && !profileBootstrapMiss && !noDebtsInHousehold) {
+        // Polled in the background every few seconds: a toast each time would flood the screen.
+        const backgroundPoll = request.url.endsWith('/api/notifications/badge');
+        if (error.status !== 401 && !backgroundPoll && !profileBootstrapMiss && !noDebtsInHousehold) {
           toasts.error(toUserMessage(error));
         }
       } else {

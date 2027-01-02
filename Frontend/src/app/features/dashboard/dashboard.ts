@@ -34,6 +34,7 @@ import {
   monthYear,
   relativeTime,
 } from '@app/shared/utils/date-format';
+import { displayMoney, moneyParts } from '@app/shared/utils/currency';
 import { categoryOption, money as expenseMoney } from '@app/shared/utils/expense-format';
 
 interface ActivityView {
@@ -116,8 +117,8 @@ interface GoalView {
               <button type="button"><app-icon name="more" /></button>
             </div>
             <div class="balance-number">
-              @if (wallet(); as w) {
-                {{ balance().whole }}<span>.{{ balance().cents }} {{ w.currency }}</span>
+              @if (wallet()) {
+                {{ balance().whole }}<span>.{{ balance().cents }} {{ balance().currency }}</span>
               } @else {
                 —
               }
@@ -304,19 +305,17 @@ export class DashboardPage {
   /** Header date is always the real system date, even while mock data is enabled. */
   protected readonly eyebrow = computed(() => longDayLabelUpper(new Date()));
 
-  protected readonly balance = computed(() => {
-    const [whole, cents] = (this.wallet()?.balance ?? 0)
-      .toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 })
-      .split('.');
-    return { whole, cents };
-  });
+  protected readonly balance = computed(() => moneyParts(this.wallet()?.balance ?? 0));
 
   protected readonly netBalance = computed(() => {
     const d = this.dashboard();
     return d ? d.split.owedAmount - d.split.oweAmount : 0;
   });
 
-  protected readonly activity = signal<ActivityView[]>([]);
+  private readonly latest = signal<{ expense: Expense; group: string; members: GroupMember[] }[]>([]);
+  protected readonly activity = computed(() =>
+    this.latest().map(({ expense, group, members }) => this.toActivity(expense, group, members)),
+  );
   protected readonly activityState = signal<'loading' | 'failed' | 'ready'>('loading');
 
   protected readonly goal = computed<GoalView | null>(() => {
@@ -389,19 +388,18 @@ export class DashboardPage {
       )
       .subscribe({
         next: (households) => {
-          this.activity.set(
+          this.latest.set(
             households
               .flatMap(({ group, expenses, members }) =>
                 expenses.map((expense) => ({ expense, group, members })),
               )
               .sort((a, b) => b.expense.createdAt.localeCompare(a.expense.createdAt))
-              .slice(0, 5)
-              .map(({ expense, group, members }) => this.toActivity(expense, group, members)),
+              .slice(0, 5),
           );
           this.activityState.set('ready');
         },
         error: () => {
-          this.activity.set([]);
+          this.latest.set([]);
           this.activityState.set('failed');
         },
       });
@@ -458,10 +456,7 @@ export class DashboardPage {
   }
 
   protected money(value: number, decimals = 2): string {
-    return `$${value.toLocaleString('en-US', {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals,
-    })}`;
+    return displayMoney(value, 'TND', decimals, decimals);
   }
 
   protected absMoney(value: number): string {

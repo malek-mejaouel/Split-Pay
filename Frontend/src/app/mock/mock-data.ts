@@ -12,13 +12,10 @@ import type {
   Group,
   GroupSummary,
   RecurringExpense,
-  RoundUpEntry,
-  RoundUpSummary,
   SavingsGoal,
   SettlementSuggestion,
   TimelineEntry,
   User,
-  UserStats,
 } from '../models';
 
 /**
@@ -61,11 +58,9 @@ export const MOCK_USERS: readonly User[] = [
     fullName: 'Maya Patel',
     firstName: 'Maya',
     email: 'maya@splitpay.app',
-    handle: '@mayap',
     initials: 'MP',
     avatarColor: 'lavender',
     phone: '+1 (415) 555-0182',
-    defaultCurrency: 'USD',
     studentVerified: true,
     createdAt: daysAgo(210),
   },
@@ -74,11 +69,9 @@ export const MOCK_USERS: readonly User[] = [
     fullName: 'Leo Kim',
     firstName: 'Leo',
     email: 'leo@splitpay.app',
-    handle: '@leok',
     initials: 'LK',
     avatarColor: 'mint',
     phone: null,
-    defaultCurrency: 'USD',
     studentVerified: true,
     createdAt: daysAgo(190),
   },
@@ -87,11 +80,9 @@ export const MOCK_USERS: readonly User[] = [
     fullName: 'Nora Singh',
     firstName: 'Nora',
     email: 'nora@splitpay.app',
-    handle: '@noras',
     initials: 'NS',
     avatarColor: 'coral',
     phone: null,
-    defaultCurrency: 'USD',
     studentVerified: true,
     createdAt: daysAgo(180),
   },
@@ -100,11 +91,9 @@ export const MOCK_USERS: readonly User[] = [
     fullName: 'Sam Boyd',
     firstName: 'Sam',
     email: 'sam@splitpay.app',
-    handle: '@samb',
     initials: 'SB',
     avatarColor: 'blue',
     phone: null,
-    defaultCurrency: 'USD',
     studentVerified: false,
     createdAt: daysAgo(150),
   },
@@ -113,11 +102,9 @@ export const MOCK_USERS: readonly User[] = [
     fullName: 'Iris Chen',
     firstName: 'Iris',
     email: 'iris@splitpay.app',
-    handle: '@irisc',
     initials: 'IC',
     avatarColor: 'mint',
     phone: null,
-    defaultCurrency: 'USD',
     studentVerified: true,
     createdAt: daysAgo(120),
   },
@@ -126,23 +113,15 @@ export const MOCK_USERS: readonly User[] = [
     fullName: 'Theo Ruiz',
     firstName: 'Theo',
     email: 'theo@splitpay.app',
-    handle: '@theor',
     initials: 'TR',
     avatarColor: 'coral',
     phone: null,
-    defaultCurrency: 'USD',
     studentVerified: false,
     createdAt: daysAgo(90),
   },
 ];
 
 export const MOCK_CURRENT_USER: User = MOCK_USERS[0];
-
-export const MOCK_USER_STATS: UserStats = {
-  households: 3,
-  splits: 42,
-  friends: 12,
-};
 
 /* -------------------------------------------------------------------------- */
 /* Groups / households (Account service)                                      */
@@ -497,45 +476,6 @@ export const MOCK_SAVINGS_GOALS: readonly SavingsGoal[] = [
     status: 'ACTIVE',
     roundUpsEnabled: false,
     primary: false,
-  },
-];
-
-export const MOCK_ROUND_UP_SUMMARY: RoundUpSummary = {
-  monthTotal: 34.6,
-  multiplier: 2,
-  dailySeries: [28, 42, 35, 62, 48, 75, 55, 90, 68, 82, 100, 78],
-  fromLabel: 'Mar 1',
-  toLabel: 'Today',
-  currency: 'USD',
-};
-
-export const MOCK_ROUND_UP_HISTORY: readonly RoundUpEntry[] = [
-  {
-    id: 'ru-1',
-    title: 'Campus coffee',
-    emoji: '☕',
-    paid: 4.2,
-    roundedTo: 5,
-    savedAmount: 0.8,
-    occurredAt: minutesAgo(180),
-  },
-  {
-    id: 'ru-2',
-    title: 'Bus ticket',
-    emoji: '🚌',
-    paid: 2.75,
-    roundedTo: 3,
-    savedAmount: 0.25,
-    occurredAt: minutesAgo(320),
-  },
-  {
-    id: 'ru-3',
-    title: 'Groceries',
-    emoji: '🛒',
-    paid: 18.1,
-    roundedTo: 19,
-    savedAmount: 0.9,
-    occurredAt: daysAgo(1, 16, 16),
   },
 ];
 

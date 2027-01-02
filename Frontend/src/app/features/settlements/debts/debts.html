@@ -182,7 +182,7 @@
       </div>
       <div>
         <span>PAYABLE NOW</span>
-        <strong>{{ money(debt.payableAmount, debt.currency) }}</strong>
+        <strong>{{ charge(debt.payableAmount, debt.currency) }}</strong>
       </div>
     </div>
 
@@ -195,7 +195,7 @@
       <form class="expense-form contrib-form" [formGroup]="repayForm" (ngSubmit)="repay(debt)">
         <div class="form-grid">
           <label>
-            Amount
+            Amount ({{ debt.currency }})
             <input appInput class="debts-input" type="number" inputmode="decimal" min="0.001" step="0.001" formControlName="amount" placeholder="0.000" />
           </label>
           <label>

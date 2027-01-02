@@ -143,70 +143,6 @@
     }
   </section>
 
-  <!-- Round-ups: no backend endpoint yet, still served by the mock layer -->
-  @if (roundUp(); as ru) {
-    <div class="savings-grid">
-      <section appCard class="roundup-card">
-        <div class="goal-main-head">
-          <div>
-            <span class="eyebrow">ROUND-UPS · {{ monthLabel() }}</span>
-            <h2 class="roundup-total">{{ money(ru.monthTotal) }}</h2>
-            <p>saved by rounding up {{ ru.multiplier }}×</p>
-          </div>
-        </div>
-
-        <div class="mini-chart">
-          @for (value of ru.dailySeries; track $index) {
-            <i [style.height]="barHeight(value)"></i>
-          }
-        </div>
-        <div class="chart-labels">
-          <span>{{ chartStart() }}</span>
-          <span>{{ ru.toLabel }}</span>
-        </div>
-
-        <div class="roundup-setting">
-          <span>
-            <strong>Round up every card payment</strong>
-            <small>Spare change lands in your goals</small>
-          </span>
-          <button
-            appSwitch
-            [checked]="roundUpsEnabled()"
-            (checkedChange)="roundUpsEnabled.set($event)"
-          ></button>
-        </div>
-      </section>
-
-      <section appCard class="round-history">
-        <div class="card-heading">
-          <div>
-            <strong>Recent round-ups</strong>
-            <span>Automatic spare change</span>
-          </div>
-        </div>
-
-        @if (history().length === 0) {
-          <app-empty-state
-            emoji="🪙"
-            title="No round-ups yet"
-            message="Round-ups will appear here as you spend."
-          />
-        } @else {
-          @for (entry of history(); track entry.id) {
-            <app-activity-item
-              [emoji]="entry.emoji"
-              [title]="entry.title"
-              [text]="entryText(entry)"
-              [amount]="entryAmount(entry)"
-              tone="positive"
-              [time]="entryTime(entry)"
-            />
-          }
-        }
-      </section>
-    </div>
-  }
 }
 
 <!-- Goal create / edit -->
@@ -251,7 +187,7 @@
 
         <div class="form-grid">
           <label>
-            Target amount
+            Target amount (TND)
             <input
               appInput
               type="number"
@@ -345,7 +281,7 @@
     <form class="expense-form contrib-form" [formGroup]="contribForm" (ngSubmit)="submitContribution()">
       <div class="form-grid">
         <label>
-          Amount
+          Amount (TND)
           <input appInput type="number" inputmode="decimal" min="0.01" step="0.01" formControlName="amount" placeholder="0.00" />
         </label>
         <label>
@@ -371,7 +307,7 @@
 
     @if (walletBalance(); as balance) {
       <p class="split-hint">
-        Wallet balance: {{ money(balance.value) }}. A pending contribution is taken from your wallet when you pay it.
+        Wallet balance: {{ charge(balance.value) }}. A pending contribution is taken from your wallet when you pay it.
       </p>
     }
 

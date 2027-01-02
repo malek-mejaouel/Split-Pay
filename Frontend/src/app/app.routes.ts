@@ -89,12 +89,6 @@ export const routes: Routes = [
         canActivate: [adminGuard],
         loadComponent: () => import('./features/admin/admin').then((m) => m.AdminPage),
       },
-      {
-        path: 'design',
-        title: 'SplitPay · UI kit',
-        loadComponent: () =>
-          import('./features/design-system/design-system').then((m) => m.DesignSystemPage),
-      },
     ],
   },
 

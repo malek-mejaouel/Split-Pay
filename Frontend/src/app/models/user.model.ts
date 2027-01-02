@@ -12,11 +12,9 @@ export interface User {
   fullName: string;
   firstName: string;
   email: string;
-  handle: string;
   initials: string;
   avatarColor: AvatarColor;
   phone: string | null;
-  defaultCurrency: CurrencyCode;
   studentVerified: boolean;
   createdAt: string;
   /** `true` when the authenticated identity carries ROLE_ADMIN. */
@@ -25,11 +23,10 @@ export interface User {
   avatarUrl?: string;
 }
 
-/** Aggregated counters shown on the profile card. */
-export interface UserStats {
-  households: number;
-  splits: number;
-  friends: number;
+/** Payload for `POST /api/users/me/password`. */
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
 }
 
 export interface AuthTokens {
@@ -63,9 +60,6 @@ export interface CompleteProfileRequest {
 /** Payload for `PATCH /api/accounts/me`. */
 export interface UpdateProfileRequest {
   fullName?: string;
-  handle?: string;
-  email?: string;
-  phone?: string;
 }
 
 /** Response of the login / register endpoints. */

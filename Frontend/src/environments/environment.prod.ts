@@ -33,5 +33,8 @@ export const environment = {
 
   mockLatencyMs: 0,
 
-  notificationPollMs: 30000,
+  notificationPollMs: 10000,
+
+  /** Public daily rates (no key) used to display amounts in another currency. */
+  exchangeRatesUrl: 'https://open.er-api.com/v6/latest/TND',
 } as const;

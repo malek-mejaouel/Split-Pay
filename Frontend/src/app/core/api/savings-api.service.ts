@@ -3,7 +3,6 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { environment } from '@env/environment';
-import { MOCK_ROUND_UP_HISTORY, MOCK_ROUND_UP_SUMMARY, mockOf } from '../../mock';
 import type {
   ContributionInput,
   ContributionSortField,
@@ -11,8 +10,6 @@ import type {
   GoalSortField,
   GoalStatusBackend,
   PageResponse,
-  RoundUpEntry,
-  RoundUpSummary,
   SavingsContributionDto,
   SavingsContributionStatus,
   SavingsGoalDto,
@@ -42,8 +39,7 @@ export interface ContributionListQuery {
  * Savings — savings-service (`/api/savings` through the gateway).
  *
  * Goals and contributions are a full CRUD backed by the real service
- * (`environment.liveSavingsService`). The round-up figures have no backend
- * endpoint yet, so they keep returning the mock layer.
+ * (`environment.liveSavingsService`).
  */
 @Injectable({ providedIn: 'root' })
 export class SavingsApiService {
@@ -171,26 +167,6 @@ export class SavingsApiService {
   /** `DELETE /api/savings/contributions/{id}` — logical delete (→ CANCELLED). */
   deleteContribution(id: string): Observable<void> {
     return this.http.delete<void>(`${this.base}/contributions/${id}`);
-  }
-
-  // ---------------------------------------------------------------- round-ups
-
-  /**
-   * Round-up summary.
-   *
-   * The savings-service does not expose round-ups yet, so this stays on the
-   * mock layer even while the rest of the module is live.
-   */
-  roundUpSummary(): Observable<RoundUpSummary> {
-    return mockOf({
-      ...MOCK_ROUND_UP_SUMMARY,
-      dailySeries: [...MOCK_ROUND_UP_SUMMARY.dailySeries],
-    });
-  }
-
-  /** Round-up history (mock — see {@link roundUpSummary}). */
-  roundUpHistory(): Observable<RoundUpEntry[]> {
-    return mockOf([...MOCK_ROUND_UP_HISTORY]);
   }
 
   /** Drops `undefined`/`null`/empty values so the URL only carries real filters. */

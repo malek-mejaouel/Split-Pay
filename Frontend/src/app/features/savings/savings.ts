@@ -3,20 +3,16 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import { SavingsApiService } from '@app/core/api/savings-api.service';
 import { WalletApiService } from '@app/core/api/wallet-api.service';
-import { ClockService } from '@app/core/services/clock.service';
 import { ToastService } from '@app/core/services/toast.service';
 import type {
   ContributionSortField,
   GoalSortField,
   GoalStatusBackend,
-  RoundUpEntry,
-  RoundUpSummary,
   SavingsContributionDto,
   SavingsContributionStatus,
   SavingsGoalDto,
   SortDirection,
 } from '@app/models';
-import { AppActivityItemComponent } from '@app/shared/components/activity-item/activity-item';
 import { AppButtonComponent } from '@app/shared/components/button/button';
 import { AppCardComponent } from '@app/shared/components/card/card';
 import { AppEmptyStateComponent } from '@app/shared/components/empty-state/empty-state';
@@ -26,9 +22,9 @@ import { AppInputComponent } from '@app/shared/components/input/input';
 import { AppModalComponent } from '@app/shared/components/modal/modal';
 import { AppPageHeaderComponent } from '@app/shared/components/page-header/page-header';
 import { AppSkeletonComponent } from '@app/shared/components/skeleton/skeleton';
-import { AppSwitchComponent } from '@app/shared/components/switch/switch';
 import { AppTagComponent, type TagTone } from '@app/shared/components/tag/tag';
-import { dayMonth, monthYear, relativeTime, shortDate } from '@app/shared/utils/date-format';
+import { chargeMoney, displayMoney } from '@app/shared/utils/currency';
+import { shortDate } from '@app/shared/utils/date-format';
 
 /** Status filter value: a backend status, or "everything". */
 type StatusFilter = GoalStatusBackend | 'ALL';
@@ -60,7 +56,6 @@ const PAGE_SIZE = 10;
  *
  * Data display (table with funding progress), search / status filter / sort /
  * pagination, and two modals: one for the goal form, one for its contributions.
- * The round-up card has no backend endpoint yet, so it stays on the mock layer.
  */
 @Component({
   selector: 'app-savings-page',
@@ -75,9 +70,7 @@ const PAGE_SIZE = 10;
     AppInputComponent,
     AppModalComponent,
     AppEmptyStateComponent,
-    AppActivityItemComponent,
     AppSkeletonComponent,
-    AppSwitchComponent,
     AppErrorStateComponent,
   ],
   templateUrl: './savings.html',
@@ -85,7 +78,6 @@ const PAGE_SIZE = 10;
 export class SavingsPage {
   private readonly savings = inject(SavingsApiService);
   private readonly walletApi = inject(WalletApiService);
-  private readonly clock = inject(ClockService);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
 
@@ -161,30 +153,14 @@ export class SavingsPage {
     return status === 'ALL' ? list : list.filter((item) => item.status === status);
   });
 
-  // ----------------------------------------------------------- round-ups
-
-  protected readonly roundUp = signal<RoundUpSummary | null>(null);
-  protected readonly history = signal<RoundUpEntry[]>([]);
-  protected readonly roundUpsEnabled = signal(true);
-
-  /** Heading of the round-up card (`July 2026`). */
-  protected readonly monthLabel = computed(() => monthYear(this.clock.now().toISOString()));
-
-  /** Tallest daily total — used to scale the mini chart bars. */
-  protected readonly chartMax = computed(() =>
-    Math.max(1, ...(this.roundUp()?.dailySeries ?? [])),
-  );
-
   constructor() {
     this.loadGoals();
-    this.loadRoundUps();
   }
 
   // --------------------------------------------------------------- loading
 
   protected reload(): void {
     this.loadGoals();
-    this.loadRoundUps();
   }
 
   private loadGoals(): void {
@@ -214,17 +190,6 @@ export class SavingsPage {
           this.loading.set(false);
         },
       });
-  }
-
-  private loadRoundUps(): void {
-    this.savings.roundUpSummary().subscribe({
-      next: (value) => this.roundUp.set(value),
-      error: () => this.roundUp.set(null),
-    });
-    this.savings.roundUpHistory().subscribe({
-      next: (value) => this.history.set(value),
-      error: () => this.history.set([]),
-    });
   }
 
   // -------------------------------------------------------------- filters
@@ -542,35 +507,8 @@ export class SavingsPage {
     return deadline === null || deadline.length === 0 ? '—' : shortDate(deadline);
   }
 
-  protected money(value: number, decimals = 2): string {
-    const amount = value.toLocaleString('en-US', {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals,
-    });
-    return `${amount} TND`;
-  }
-
-  protected entryText(entry: RoundUpEntry): string {
-    return `${this.money(entry.paid)} rounded to ${this.money(entry.roundedTo, 0)}`;
-  }
-
-  protected entryAmount(entry: RoundUpEntry): string {
-    return `+${this.money(entry.savedAmount)}`;
-  }
-
-  protected entryTime(entry: RoundUpEntry): string {
-    return relativeTime(entry.occurredAt, this.clock.now());
-  }
-
-  protected readonly chartStart = computed(() => {
-    const now = this.clock.now();
-    return dayMonth(new Date(now.getFullYear(), now.getMonth(), 1).toISOString());
-  });
-
-  /** Height of one mini-chart bar, as a CSS percentage. */
-  protected barHeight(value: number): string {
-    return `${Math.round((value / this.chartMax()) * 100)}%`;
-  }
+  protected readonly money = displayMoney;
+  protected readonly charge = chargeMoney;
 
   /** Turns a `HttpErrorResponse` into a readable message. */
   private describeError(error: unknown): string {

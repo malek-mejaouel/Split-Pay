@@ -1,26 +1,26 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, catchError, map, of, switchMap, tap, throwError } from 'rxjs';
+import { Observable, catchError, map, switchMap, tap, throwError } from 'rxjs';
 
 import { environment } from '@env/environment';
 import { API_PREFIX } from '../constants/api-endpoints';
 import {
   MOCK_CURRENT_USER,
-  MOCK_USER_STATS,
   mockOf,
 } from '../../mock';
 import type {
   AuthResponse,
   AuthTokens,
   AvatarColor,
+  ChangePasswordRequest,
   CompleteProfileRequest,
   LoginRequest,
   RegisterRequest,
   UpdateProfileRequest,
   User,
-  UserStats,
 } from '../../models';
+import { PreferencesService } from './preferences.service';
 import { TokenStorageService } from './token-storage.service';
 
 /**
@@ -109,18 +109,15 @@ function toUser(profile: BackendProfile, avatarUrl: string | null = null): User 
   const firstName = profile.firstName ?? '';
   const lastName = profile.lastName ?? '';
   const fullName = `${firstName} ${lastName}`.trim() || profile.email;
-  const localPart = profile.email.includes('@') ? profile.email.split('@')[0] : profile.email;
 
   return {
     id: profile.id,
     fullName,
     firstName,
     email: profile.email,
-    handle: `@${localPart}`,
     initials: initialsOf(fullName),
     avatarColor: colorOf(profile.id),
     phone: profile.phone ?? null,
-    defaultCurrency: 'USD',
     // The KYC status lives in user-service; "verified student" mirrors VALIDATED.
     studentVerified: profile.kycStatus === 'VALIDATED',
     createdAt: profile.createdAt ?? new Date().toISOString(),
@@ -148,6 +145,7 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly storage = inject(TokenStorageService);
+  private readonly preferences = inject(PreferencesService);
 
   /** Current user, or `null` when signed out. */
   readonly user = this.storage.user;
@@ -267,9 +265,9 @@ export class AuthService {
         ...MOCK_CURRENT_USER,
         fullName: `${request.displayName} ${MOCK_CURRENT_USER.fullName.split(' ').slice(1).join(' ')}`.trim(),
         firstName: request.displayName,
-        defaultCurrency: request.currency,
       };
       this.storage.setUser(updated);
+      this.preferences.setCurrency(request.currency);
       return mockOf(updated);
     }
 
@@ -281,11 +279,11 @@ export class AuthService {
         phone: current?.phone ?? null,
       })
       .pipe(
-        map((profile) => ({
-          ...toUser(profile, this.storage.avatarFor(profile.id)),
-          defaultCurrency: request.currency,
-        })),
-        tap((user) => this.storage.setUser(user)),
+        map((profile) => toUser(profile, this.storage.avatarFor(profile.id))),
+        tap((user) => {
+          this.storage.setUser(user);
+          this.preferences.setCurrency(request.currency);
+        }),
       );
   }
 
@@ -295,9 +293,6 @@ export class AuthService {
       const updated: User = {
         ...current,
         fullName: request.fullName ?? current.fullName,
-        handle: request.handle ?? current.handle,
-        email: request.email ?? current.email,
-        phone: request.phone ?? current.phone,
       };
       this.storage.setUser(updated);
       return mockOf(updated);
@@ -310,21 +305,17 @@ export class AuthService {
       .put<BackendProfile>(`${environment.apiUrl}${API_PREFIX.accounts}/me`, {
         firstName,
         lastName,
-        phone: request.phone ?? current?.phone ?? null,
+        phone: current?.phone ?? null,
       })
       .pipe(
-        map((profile) => {
-          const base = toUser(profile);
-          return {
-            ...base,
-            avatarUrl: current?.avatarUrl,
-            // Handle is a front-end concept: user-service owns neither it nor the email.
-            handle: request.handle ?? current?.handle ?? base.handle,
-            defaultCurrency: current?.defaultCurrency ?? base.defaultCurrency,
-          };
-        }),
+        map((profile) => toUser(profile, current?.avatarUrl ?? null)),
         tap((user) => this.storage.setUser(user)),
       );
+  }
+
+  /** Checks the current password, then replaces it in Keycloak through the backend. */
+  changePassword(request: ChangePasswordRequest): Observable<void> {
+    return this.http.post<void>(`${environment.apiUrl}${API_PREFIX.accounts}/me/password`, request);
   }
 
   /** Stores an optional local-only profile image until the API supports uploads. */
@@ -437,16 +428,6 @@ export class AuthService {
   }
 
   /**
-   * Profile counters (households / splits / friends).
-   *
-   * user-service exposes no statistics endpoint, so the counters stay on the
-   * mock layer even while the rest of the profile is live.
-   */
-  getStats(): Observable<UserStats> {
-    return mockOf(MOCK_USER_STATS);
-  }
-
-  /**
    * Clears the session and revokes the refresh token at Keycloak (best effort).
    *
    * @param redirect navigate to the sign-in page (default `true`). The 401
@@ -472,8 +453,9 @@ export class AuthService {
     return email.includes('@');
   }
 
-  /** Minimum password length enforced in the design. */
+  /** Password policy, as enforced by account-service on sign-up and password change. */
   static readonly minPasswordLength = 8;
+  static readonly maxPasswordLength = 200;
 
   private buildMockAuthResponse(): AuthResponse {
     const tokens: AuthTokens = {
@@ -494,10 +476,5 @@ export class AuthService {
       expiresIn: 0,
     };
     return { user, tokens };
-  }
-
-  /** Convenience for the profile page (mock-friendly). */
-  refreshStats(): Observable<UserStats> {
-    return this.getStats() ?? of(MOCK_USER_STATS);
   }
 }

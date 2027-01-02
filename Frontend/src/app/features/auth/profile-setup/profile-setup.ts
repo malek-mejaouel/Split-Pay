@@ -4,11 +4,12 @@ import { Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '@app/core/services/auth.service';
 import { MOCK_CURRENT_USER } from '@app/mock';
-import type { CurrencyCode, CurrencyOption } from '@app/models';
+import type { CurrencyCode } from '@app/models';
 import { AppAvatarComponent } from '@app/shared/components/avatar/avatar';
 import { AppButtonComponent } from '@app/shared/components/button/button';
 import { AppCardComponent } from '@app/shared/components/card/card';
 import { IconComponent } from '@app/shared/components/icon/icon';
+import { CURRENCIES } from '@app/shared/utils/currency';
 import { DEMO_PEOPLE } from '@app/shared/constants/demo-people';
 import { environment } from '@env/environment';
 
@@ -76,19 +77,14 @@ export class ProfileSetupPage {
   /** Decorative avatar, mirroring the React `<Avatar i={0} size="lg" />`. */
   protected readonly person = DEMO_PEOPLE[0];
 
-  protected readonly currencies: readonly CurrencyOption[] = [
-    { code: 'USD', label: 'USD · US Dollar' },
-    { code: 'EUR', label: 'EUR · Euro' },
-    { code: 'GBP', label: 'GBP · British Pound' },
-    { code: 'TND', label: 'TND · Tunisian Dinar' },
-  ];
+  protected readonly currencies = CURRENCIES;
 
   protected readonly form = this.fb.nonNullable.group({
     displayName: [
       this.demoMode ? MOCK_CURRENT_USER.firstName : '',
       [Validators.required],
     ],
-    currency: ['USD' as CurrencyCode, [Validators.required]],
+    currency: ['TND' as CurrencyCode, [Validators.required]],
   });
 
   protected readonly submitted = signal(false);

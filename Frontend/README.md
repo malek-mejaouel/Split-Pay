@@ -1,7 +1,7 @@
 # SplitPay — Angular front-end
 
 Single-page application (SPA) for the SplitPay FinTech app (students sharing a
-flat: split expenses, wallet repayments, recurring bills, round-up savings).
+flat: split expenses, wallet repayments, recurring bills, savings goals).
 
 The front-end talks to **one entry point only**: the Spring Cloud **API
 Gateway**. It never calls a microservice directly.
@@ -69,7 +69,7 @@ Frontend/src/
 │   │   ├── groups/              # households + group-detail
 │   │   ├── expenses/            # 2-step add-expense modal
 │   │   ├── settlements/         # settle-up modal + success screen
-│   │   ├── wallet/ recurring/ savings/ notifications/ profile/ design-system/
+│   │   ├── wallet/ recurring/ savings/ notifications/ profile/
 │   ├── mock/                    # toggleable mock layer + fixed demo clock
 │   ├── models/                  # one interface file per entity (+ barrel)
 │   └── shared/
@@ -108,7 +108,7 @@ export const environment = {
   apiUrl: 'http://localhost:8080', // API Gateway
   useMockData: true,               // <-- flip to false once the services are up
   mockLatencyMs: 350,
-  notificationPollMs: 30000,
+  notificationPollMs: 10000,
 } as const;
 ```
 
@@ -141,9 +141,11 @@ production bundle targets the real gateway with the mock layer off, while
 * `authGuard` protects every shell route; `guestGuard` keeps signed-in users
   away from the auth screens.
 * `NotificationService` — transport-agnostic unread-counter store. Today it
-  polls `/api/notifications/badge`; switching to WebSocket/SSE later only
-  changes `start()`, because components read the `unread` / `hasUnread` signals
-  only.
+  polls `/api/notifications/badge` and pops up new notifications outside the
+  inbox (unless turned off in the settings); switching to WebSocket/SSE later
+  only changes `start()`, because components read its signals only.
+* `PreferencesService` — display currency and push-notification choice, kept per
+  user in `localStorage` (account-service has no field for them).
 
 ---
 
@@ -211,9 +213,9 @@ matching without a rewrite:
 4. **Inert buttons.** Actions that had no `onClick` in the Figma export (e.g.
    "Top up wallet", "New household", "Search anything") are rendered but
    deliberately do nothing.
-5. **Rounding/formatting.** Amounts are formatted with `toFixed(2)`; a shared
-   `CurrencyPipe`-style formatter was not introduced because the design prints
-   the `$` sign manually.
+5. **Currency.** Services store and charge TND. `shared/utils/currency.ts` converts
+   amounts to the currency chosen in the settings, for display only: forms, payments
+   and the admin panel stay in TND.
 6. **API services live in `core/api/`, not one folder per feature.** The task
    sketch suggested `ExpenseApiService` etc. inside each `features/*` folder;
    they are grouped under `core/api/` instead so the gateway prefixes, the mock

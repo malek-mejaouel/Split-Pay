@@ -24,7 +24,7 @@
                 [attr.aria-label]="item.label" [attr.title]="sidebarCollapsed() ? item.label : null">
           <app-icon [name]="item.icon" />
           <span>{{ item.label }}</span>
-          @if (item.path === '/notifications' && notifications.hasUnread()) {
+          @if (item.path === '/notifications' && notifications.showMarker()) {
             <i class="unread"></i>
           }
         </button>
@@ -47,14 +47,6 @@
       <app-icon [name]="sidebarCollapsed() ? 'chevron-right' : 'chevron-left'" [size]="16" />
       <span>{{ sidebarCollapsed() ? 'Expand menu' : 'Collapse menu' }}</span>
     </button>
-
-    <section class="card sidebar-save">
-      <strong>Round-ups are on</strong>
-      <span>$34.60 saved this month</span>
-      <button type="button" routerLink="/savings">
-        View savings <app-icon name="chevron" [size]="14" />
-      </button>
-    </section>
 
     <button class="user-mini" type="button" routerLink="/profile">
       <app-avatar [initials]="initials()" [color]="avatarColor()" [imageUrl]="avatarUrl()" [status]="true" />
@@ -95,7 +87,7 @@
           aria-label="Notifications"
         >
           <app-icon name="bell" />
-          @if (notifications.hasUnread()) {
+          @if (notifications.showMarker()) {
             <i></i>
           }
         </button>

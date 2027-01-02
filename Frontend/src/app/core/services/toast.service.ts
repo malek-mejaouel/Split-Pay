@@ -8,6 +8,10 @@ export interface Toast {
   message: string;
   /** Optional call-to-action label. */
   actionLabel: string | null;
+  /** Live notification: title and emoji, and the page opened by a click. */
+  title?: string;
+  emoji?: string;
+  link?: string;
 }
 
 /**
@@ -26,8 +30,17 @@ export class ToastService {
   readonly toasts = this.items.asReadonly();
 
   show(message: string, tone: ToastTone = 'info', ttlMs = 4200, actionLabel: string | null = null): number {
+    return this.push({ tone, message, actionLabel }, ttlMs);
+  }
+
+  /** Pop-up of a live notification. */
+  notify(notification: Required<Pick<Toast, 'title' | 'message' | 'emoji' | 'link'>>, ttlMs = 7000): number {
+    return this.push({ ...notification, tone: 'info', actionLabel: null }, ttlMs);
+  }
+
+  private push(toast: Omit<Toast, 'id'>, ttlMs: number): number {
     const id = ToastService.nextId++;
-    this.items.update((current) => [...current, { id, tone, message, actionLabel }]);
+    this.items.update((current) => [...current, { ...toast, id }]);
 
     if (ttlMs > 0) {
       const handle = globalThis.setTimeout(() => this.dismiss(id), ttlMs);

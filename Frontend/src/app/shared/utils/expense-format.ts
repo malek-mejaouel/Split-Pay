@@ -1,3 +1,4 @@
+import { BASE_CURRENCY, displayMoney } from '@app/shared/utils/currency';
 import type { ExpenseStatus, SplitType } from '@app/models';
 import type { TagTone } from '@app/shared/components/tag/tag';
 
@@ -42,14 +43,11 @@ export const STATUS_VIEWS: Record<ExpenseStatus, { label: string; tone: TagTone 
 };
 
 /** Expense-service has no currency field; settlement-service records its debts in TND. */
-export const EXPENSE_CURRENCY = 'TND';
+export const EXPENSE_CURRENCY = BASE_CURRENCY;
 
+/** TND amount shown in the user's display currency. */
 export function money(value: number): string {
-  const amount = value.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return `${amount} ${EXPENSE_CURRENCY}`;
+  return displayMoney(value, EXPENSE_CURRENCY);
 }
 
 /**

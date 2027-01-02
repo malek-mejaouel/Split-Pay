@@ -24,9 +24,7 @@
   inset: 0 auto 0 0;
   height: 100vh;
   height: 100dvh;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   padding: clamp(18px, 1.8vw, 30px) clamp(14px, 1.3vw, 22px) 18px;
   background: var(--surface);
   border-right: 1px solid var(--line);
@@ -73,12 +71,17 @@
   height: 11px;
   top: 11px;
 }
+/* Only the links scroll: the brand, the toggle and the account stay in place. */
 .sidebar nav {
-  flex: 1 0 auto;
-  margin-top: clamp(24px, 3vh, 40px);
+  flex: 1 1 auto;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  margin-top: clamp(8px, 2vh, 24px);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
   min-height: 0;
 }
 .sidebar-collapse {
@@ -88,16 +91,16 @@
   padding: 0 12px;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 9px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface-2);
+  gap: 13px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
   color: var(--muted);
   cursor: pointer;
   flex: 0 0 auto;
 }
 .sidebar-collapse:hover {
+  background: var(--surface-2);
   color: var(--ink);
 }
 .sidebar-collapse span {
@@ -115,12 +118,12 @@
 .app.collapsed .sidebar nav p,
 .app.collapsed .sidebar nav button span,
 .app.collapsed .sidebar nav button b,
-.app.collapsed .sidebar-save,
 .app.collapsed .user-mini > span,
 .app.collapsed .user-mini > app-icon {
   display: none;
 }
 .app.collapsed .sidebar nav button {
+  flex: none;
   justify-content: center;
   padding: 12px;
 }
@@ -140,17 +143,18 @@
   justify-content: center;
 }
 .sidebar nav p {
-  margin: 22px 12px 8px;
+  margin: 16px 12px 6px;
   color: var(--muted);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 1.2px;
 }
 .sidebar nav button {
+  flex: none;
   position: relative;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: 40px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -158,7 +162,7 @@
   display: flex;
   align-items: center;
   gap: 13px;
-  padding: 11px 12px;
+  padding: 8px 12px;
   text-align: left;
   font-weight: 600;
   cursor: pointer;
@@ -198,45 +202,12 @@
   border-radius: var(--r);
   box-shadow: var(--shadow);
 }
-.sidebar-save {
-  margin-top: auto;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  border: 0;
-  background: linear-gradient(
-    145deg,
-    var(--primary-soft),
-    color-mix(in srgb, var(--primary-soft) 30%, var(--surface))
-  );
-  box-shadow: none;
-  position: relative;
-  overflow: hidden;
-}
-.sidebar-save strong {
-  font-size: 12px;
-}
-.sidebar-save span {
-  color: var(--muted);
-  font-size: 10px;
-}
-.sidebar-save button {
-  color: var(--primary);
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  border: 0;
-  padding: 8px 0 0;
-  background: none;
-  font-size: 10px;
-  font-weight: 800;
-}
 .user-mini {
-  margin-top: 15px;
-  padding: 10px 3px;
+  flex: none;
+  margin-top: 6px;
+  padding: 14px 3px 0;
   border: 0;
+  border-top: 1px solid var(--line);
   background: none;
   color: var(--ink);
   display: flex;
@@ -312,11 +283,16 @@
   background: none;
   line-height: 0;
 }
+/* Out of the flow, so a tall photo cannot stretch the circle. */
 .avatar img {
+  position: absolute;
+  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
   border-radius: inherit;
   object-fit: cover;
+  object-position: 50% 25%;
 }
 .icon-button {
   width: 38px;
@@ -694,9 +670,9 @@ main {
   font-size: 10px;
 }
 .avatar-lg {
-  width: 82px;
-  height: 82px;
-  font-size: 19px;
+  width: 96px;
+  height: 96px;
+  font-size: 22px;
 }
 .avatar-lavender {
   background: #c9bfff;

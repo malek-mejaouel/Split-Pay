@@ -78,11 +78,6 @@ export function monthYear(iso: string): string {
   return `${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 }
 
-/** `Mar 1` — used by the round-up chart axis. */
-export function dayMonth(iso: string): string {
-  return monthDay(new Date(iso));
-}
-
 /** `Due in 4 days` / `Due tomorrow` / `Due Mar 24`. */
 export function dueLabel(iso: string, now: Date): string {
   const days = Math.round(

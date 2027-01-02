@@ -41,6 +41,8 @@ export const STORAGE_KEYS = {
   user: 'splitpay.user',
   theme: 'splitpay.theme',
   avatarPrefix: 'splitpay.avatar.',
+  preferencesPrefix: 'splitpay.preferences.',
+  exchangeRates: 'splitpay.exchange-rates',
   /** Dev identity sent as the `X-Dev-User` header (replaces the JWT while offline). */
   identity: 'splitpay.identity',
 } as const;

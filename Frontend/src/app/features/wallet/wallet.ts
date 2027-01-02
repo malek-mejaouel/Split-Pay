@@ -33,6 +33,7 @@ import { AppPageHeaderComponent } from '@app/shared/components/page-header/page-
 import { AppSkeletonComponent } from '@app/shared/components/skeleton/skeleton';
 import { AppTabsComponent, type TabItem } from '@app/shared/components/tabs/tabs';
 import { relativeTime } from '@app/shared/utils/date-format';
+import { moneyParts } from '@app/shared/utils/currency';
 import { money } from '@app/shared/utils/expense-format';
 import { type WalletMove, WalletMoveModalComponent } from './wallet-move-modal';
 
@@ -87,7 +88,7 @@ const EVENT_DELAY_MS = 1500;
       <div class="wallet-grid">
         <section appCard class="wallet-hero">
           <span>AVAILABLE BALANCE</span>
-          <div class="balance-number">{{ balance().whole }}<span>.{{ balance().cents }} {{ s.currency }}</span></div>
+          <div class="balance-number">{{ balance().whole }}<span>.{{ balance().cents }} {{ balance().currency }}</span></div>
           <p>SplitPay wallet</p>
           <div>
             <button appButton variant="secondary" icon="arrowDown" (click)="move.set('topUp')">
@@ -225,12 +226,7 @@ export class WalletPage {
   protected readonly listError = signal(false);
 
   protected readonly money = money;
-  protected readonly balance = computed(() => {
-    const [whole, cents] = (this.summary()?.balance ?? 0)
-      .toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 })
-      .split('.');
-    return { whole, cents };
-  });
+  protected readonly balance = computed(() => moneyParts(this.summary()?.balance ?? 0));
 
   private listRequest: Subscription | null = null;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;

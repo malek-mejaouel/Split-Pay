@@ -2,8 +2,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 
 import { environment } from '@env/environment';
@@ -167,6 +169,14 @@ export class NotificationsPage {
     // The React shell cleared the unread dot when you opened the inbox.
     this.notifications.setUnread(0);
     this.reload();
+
+    // Something new arrived while the inbox is open: refresh it in place.
+    const opened = this.notifications.version();
+    effect(() => {
+      if (this.notifications.version() !== opened) {
+        untracked(() => this.fetch());
+      }
+    });
   }
 
   protected markAllRead(): void {
@@ -198,6 +208,10 @@ export class NotificationsPage {
   protected reload(): void {
     this.loading.set(true);
     this.error.set(false);
+    this.fetch();
+  }
+
+  private fetch(): void {
     this.api.list().subscribe({
       next: (items) => {
         this.items.set(items);

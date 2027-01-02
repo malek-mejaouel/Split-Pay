@@ -14,6 +14,7 @@ import { IconComponent } from '@app/shared/components/icon/icon';
 import { AppModalComponent } from '@app/shared/components/modal/modal';
 import { AppSkeletonComponent } from '@app/shared/components/skeleton/skeleton';
 import { AppTagComponent } from '@app/shared/components/tag/tag';
+import { chargeMoney } from '@app/shared/utils/currency';
 import { type DebtPerson, SettlementPeopleService } from '../settlement-people.service';
 
 /**
@@ -140,7 +141,11 @@ export class SettleModalComponent {
   private readonly router = inject(Router);
   private readonly walletApi = inject(WalletApiService);
 
-  protected readonly walletBalance = signal<string | null>(null);
+  private readonly wallet = signal<{ balance: number; currency: string } | null>(null);
+  protected readonly walletBalance = computed(() => {
+    const wallet = this.wallet();
+    return wallet && this.money(wallet.balance, wallet.currency);
+  });
 
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
@@ -159,7 +164,7 @@ export class SettleModalComponent {
 
   constructor() {
     this.walletApi.summary().subscribe({
-      next: ({ balance, currency }) => this.walletBalance.set(this.money(balance, currency)),
+      next: (wallet) => this.wallet.set(wallet),
       error: () => undefined,
     });
     this.settlements.listDebts({ role: 'DEBTOR' }).pipe(
@@ -217,7 +222,8 @@ export class SettleModalComponent {
     });
   }
 
+  /** This overlay moves money: always show the exact amount charged. */
   protected money(value: number, currency: string): string {
-    return `${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} ${currency}`;
+    return chargeMoney(value, currency, 3);
   }
 }

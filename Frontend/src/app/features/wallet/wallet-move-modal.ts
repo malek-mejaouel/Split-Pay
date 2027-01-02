@@ -19,7 +19,8 @@ import { AppButtonComponent } from '@app/shared/components/button/button';
 import { IconComponent } from '@app/shared/components/icon/icon';
 import { AppInputComponent } from '@app/shared/components/input/input';
 import { AppModalComponent } from '@app/shared/components/modal/modal';
-import { money, parseHundredths } from '@app/shared/utils/expense-format';
+import { chargeMoney } from '@app/shared/utils/currency';
+import { parseHundredths } from '@app/shared/utils/expense-format';
 
 export type WalletMove = 'topUp' | 'transfer';
 
@@ -113,7 +114,7 @@ export class WalletMoveModalComponent implements OnInit {
   readonly done = output<WalletSummary>();
 
   protected readonly quickAmounts = QUICK_AMOUNTS;
-  protected readonly money = money;
+  protected readonly money = chargeMoney;
   protected readonly isTransfer = computed(() => this.mode() === 'transfer');
   protected readonly saving = signal(false);
 

@@ -83,7 +83,6 @@ export class AppShellComponent {
   protected readonly account: readonly NavItem[] = [
     { path: '/notifications', label: 'Notifications', icon: 'bell' },
     { path: '/profile', label: 'Settings', icon: 'settings' },
-    { path: '/design', label: 'UI kit', icon: 'grid' },
   ];
 
   protected readonly bottomNav: readonly NavItem[] = [

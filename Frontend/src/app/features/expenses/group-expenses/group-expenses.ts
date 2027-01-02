@@ -42,6 +42,7 @@ import {
   money,
   parseHundredths,
 } from '@app/shared/utils/expense-format';
+import { exactMoney } from '@app/shared/utils/currency';
 
 interface Stats {
   summary: ExpenseSummary;
@@ -245,7 +246,7 @@ interface Stats {
 
                   @if (expense.shares.length > 0 && expense.remainingAmount !== 0) {
                     <p class="share-gap">
-                      Shares add up to {{ money(expense.allocatedAmount) }} of {{ money(expense.amount) }}.
+                      Shares add up to {{ exactMoney(expense.allocatedAmount) }} of {{ exactMoney(expense.amount) }}.
                       Fix them, or split again, before confirming.
                     </p>
                   }
@@ -310,6 +311,8 @@ export class GroupExpensesComponent {
   private readonly builder = inject(FormBuilder).nonNullable;
 
   protected readonly money = money;
+  /** Used next to the share inputs, which are in TND. */
+  protected readonly exactMoney = exactMoney;
   protected readonly currency = EXPENSE_CURRENCY;
   protected readonly category = categoryOption;
   protected readonly splitLabels = SPLIT_LABELS;

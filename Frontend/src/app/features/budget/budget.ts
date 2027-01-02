@@ -340,7 +340,7 @@ const emptyForm = (groupId = ''): BudgetForm => ({
 
           <div class="row">
             <label>
-              Total amount
+              Total amount (TND)
               <input type="number" min="0.01" step="0.01" [value]="form().totalAmount" (input)="update('totalAmount', $event)" />
             </label>
             <label>
@@ -378,7 +378,7 @@ const emptyForm = (groupId = ''): BudgetForm => ({
                   </select>
                 </label>
                 <label>
-                  Ceiling
+                  Ceiling (TND)
                   <input type="number" min="0.01" step="0.01" [value]="cat.allocatedAmount" (input)="updateCategory($index, 'allocatedAmount', $event)" />
                 </label>
                 <label>
@@ -418,7 +418,7 @@ const emptyForm = (groupId = ''): BudgetForm => ({
 
           <div class="row">
             <label>
-              Total amount
+              Total amount (TND)
               <input type="number" min="0.01" step="0.01" [value]="editForm().totalAmount" (input)="updateEdit('totalAmount', $event)" />
             </label>
             <label>
@@ -477,7 +477,7 @@ const emptyForm = (groupId = ''): BudgetForm => ({
                     </select>
                   </label>
                   <label>
-                    Ceiling
+                    Ceiling (TND)
                     <input type="number" min="0.01" step="0.01" [value]="c.allocatedAmount" [disabled]="b.status !== 'ACTIVE'" (input)="updateExistingCategory(c.id, 'allocatedAmount', $event)" />
                   </label>
                 </div>
@@ -509,7 +509,7 @@ const emptyForm = (groupId = ''): BudgetForm => ({
                 </select>
               </label>
               <label>
-                Ceiling
+                Ceiling (TND)
                 <input type="number" min="0.01" step="0.01" [value]="newCategory().allocatedAmount" (input)="updateNewCategory('allocatedAmount', $event)" />
               </label>
             </div>
