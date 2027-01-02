@@ -67,6 +67,10 @@ public class Expense {
     @Column(name = "occurrence_id")
     private UUID occurrenceId;
 
+    /** Payee avec le portefeuille du payeur (null pour les depenses anterieures a cette option). */
+    @Column(name = "paid_from_wallet")
+    private Boolean paidFromWallet;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -114,6 +118,8 @@ public class Expense {
     public void setRecurringId(UUID recurringId) { this.recurringId = recurringId; }
     public UUID getOccurrenceId() { return occurrenceId; }
     public void setOccurrenceId(UUID occurrenceId) { this.occurrenceId = occurrenceId; }
+    public boolean isPaidFromWallet() { return Boolean.TRUE.equals(paidFromWallet); }
+    public void setPaidFromWallet(boolean paidFromWallet) { this.paidFromWallet = paidFromWallet; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public LocalDateTime getConfirmedAt() { return confirmedAt; }

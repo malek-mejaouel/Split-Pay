@@ -172,8 +172,10 @@ public class RecurringController {
     @PostMapping("/occurrences/{occId}/trigger")
     @Operation(summary = "Déclencher manuellement une occurrence (crée la dépense via expense-service)")
     public RecurringOccurrenceResponse triggerOccurrence(
-            @PathVariable UUID occId, @AuthenticationPrincipal Jwt jwt) {
-        return occurrenceService.trigger(occId, userId(jwt), jwt.getTokenValue());
+            @PathVariable UUID occId,
+            @RequestParam(defaultValue = "false") boolean paidFromWallet,
+            @AuthenticationPrincipal Jwt jwt) {
+        return occurrenceService.trigger(occId, userId(jwt), jwt.getTokenValue(), paidFromWallet);
     }
 
     private UUID userId(Jwt jwt) {

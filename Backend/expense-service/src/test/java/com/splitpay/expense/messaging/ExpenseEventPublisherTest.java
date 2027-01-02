@@ -27,7 +27,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-/** Verifie le contrat lu par Recurring et Settlement : exchange, routing key, enveloppe et contenu. */
+/** Verifie le contrat lu par Recurring, Settlement et Budget : exchange, routing key, enveloppe et contenu. */
 class ExpenseEventPublisherTest {
 
     private static final String EXCHANGE = "splitpay.events";
@@ -68,6 +68,41 @@ class ExpenseEventPublisherTest {
         assertEquals("Loyer", event.at("/data/title").asText());
         assertEquals(member.toString(), event.at("/data/shares/0/memberId").asText());
         assertEquals(12.5, event.at("/data/shares/0/amountDue").asDouble());
+    }
+
+    @Test
+    void updatedAndCancelledCarryWhatBudgetNeeds() {
+        publisher.publishExpenseUpdated(expense(), new BigDecimal("10.00"), "food", LocalDate.of(2026, 11, 30));
+        publisher.publishExpenseCancelled(expense());
+
+        JsonNode updated = sent("expense.updated");
+        assertEnvelope(updated, "expense.updated");
+        assertEquals("recurring", updated.at("/data/category").asText());
+        assertEquals("food", updated.at("/data/previousCategory").asText());
+        assertEquals(10.0, updated.at("/data/previousAmount").asDouble());
+        assertEquals("2026-11-30", updated.at("/data/previousExpenseDate").asText());
+
+        JsonNode cancelled = sent("expense.cancelled");
+        assertEnvelope(cancelled, "expense.cancelled");
+        assertEquals(25.0, cancelled.at("/data/amount").asDouble());
+        assertEquals("2026-12-01", cancelled.at("/data/expenseDate").asText());
+    }
+
+    @Test
+    void theWalletKnowsWhomToCharge() {
+        Expense expense = expense();
+        expense.setPaidFromWallet(true);
+
+        publisher.publishExpenseCreated(expense);
+        publisher.publishExpenseUpdated(expense, new BigDecimal("10.00"), "recurring", LocalDate.of(2026, 12, 1));
+
+        for (String type : new String[]{"expense.created", "expense.updated"}) {
+            JsonNode event = sent(type);
+            assertTrue(event.at("/data/paidFromWallet").asBoolean());
+            assertEquals(expense.getPayerId().toString(), event.at("/data/payerId").asText());
+            assertEquals("Loyer", event.at("/data/title").asText());
+            assertEquals(expense.getRecurringId().toString(), event.at("/data/recurringId").asText());
+        }
     }
 
     @Test

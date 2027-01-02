@@ -145,7 +145,7 @@ class RecurringControllerTest {
         UUID occurrenceId = UUID.randomUUID();
         RecurringOccurrenceResponse response = occurrenceResponse(
                 occurrenceId, OccurrenceStatus.CONFIRMED, "expense-1");
-        when(occurrenceService.trigger(occurrenceId, USER_ID, "test-token")).thenReturn(response);
+        when(occurrenceService.trigger(occurrenceId, USER_ID, "test-token", false)).thenReturn(response);
 
         mockMvc.perform(post("/api/recurring/occurrences/{id}/trigger", occurrenceId))
                 .andExpect(status().isOk());

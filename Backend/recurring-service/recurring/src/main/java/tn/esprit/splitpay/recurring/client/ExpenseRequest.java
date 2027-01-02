@@ -19,12 +19,19 @@ public record ExpenseRequest(
         LocalDate expenseDate,
         String splitType,
         UUID recurringId,
-        UUID occurrenceId
+        UUID occurrenceId,
+        boolean paidFromWallet
 ) {
     /** Une règle récurrente n'a pas de catégorie : ses dépenses sont regroupées sous celle-ci. */
     static final String CATEGORY = "recurring";
 
     public static ExpenseRequest from(RecurringExpense recurring, RecurringOccurrence occurrence) {
+        return from(recurring, occurrence, false);
+    }
+
+    /** {@code paidFromWallet} : débiter le portefeuille du payeur, qui est l'utilisateur connecté. */
+    public static ExpenseRequest from(RecurringExpense recurring, RecurringOccurrence occurrence,
+                                      boolean paidFromWallet) {
         return new ExpenseRequest(
                 recurring.getGroupId(),
                 recurring.getPayerId(),
@@ -36,6 +43,7 @@ public record ExpenseRequest(
                 // Le expense-service nomme PERCENTAGE ce que ce service nomme PERCENT.
                 recurring.getSplitType() == SplitType.PERCENT ? "PERCENTAGE" : recurring.getSplitType().name(),
                 recurring.getId(),
-                occurrence.getId());
+                occurrence.getId(),
+                paidFromWallet);
     }
 }

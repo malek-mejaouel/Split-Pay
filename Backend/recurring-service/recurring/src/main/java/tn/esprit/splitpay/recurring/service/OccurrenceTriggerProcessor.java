@@ -35,6 +35,11 @@ public class OccurrenceTriggerProcessor {
 
     @Transactional
     public TriggerResult process(UUID occurrenceId, UUID payerId, String jwtToken) {
+        return process(occurrenceId, payerId, jwtToken, false);
+    }
+
+    @Transactional
+    public TriggerResult process(UUID occurrenceId, UUID payerId, String jwtToken, boolean paidFromWallet) {
         RecurringOccurrence occurrence = occurrenceRepository
                 .findByIdForUpdate(occurrenceId)
                 .orElseThrow(RecurringNotFoundException::new);
@@ -51,7 +56,7 @@ public class OccurrenceTriggerProcessor {
         }
         ExpenseCreatedResponse response;
         try {
-            response = expenseGateway.createExpense(ExpenseRequest.from(recurring, occurrence), jwtToken);
+            response = expenseGateway.createExpense(ExpenseRequest.from(recurring, occurrence, paidFromWallet), jwtToken);
             if (response == null || response.expenseId() == null || response.expenseId().isBlank()) {
                 throw new IllegalStateException("Le service des dépenses a renvoyé un identifiant vide");
             }

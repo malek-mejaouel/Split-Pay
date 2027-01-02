@@ -183,8 +183,8 @@ public class RecurringOccurrenceService {
         return recurringMapper.toOccurrenceResponse(occurrence);
     }
 
-    public RecurringOccurrenceResponse trigger(UUID id, UUID payerId, String jwtToken) {
-        TriggerResult result = triggerProcessor.process(id, payerId, jwtToken);
+    public RecurringOccurrenceResponse trigger(UUID id, UUID payerId, String jwtToken, boolean paidFromWallet) {
+        TriggerResult result = triggerProcessor.process(id, payerId, jwtToken, paidFromWallet);
         if (!result.succeeded()) {
             throw result.asException();
         }

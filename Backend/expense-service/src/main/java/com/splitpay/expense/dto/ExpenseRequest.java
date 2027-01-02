@@ -23,5 +23,7 @@ public record ExpenseRequest(
         @NotNull(message = "expenseDate est obligatoire (format yyyy-MM-dd)") LocalDate expenseDate,
         @NotNull(message = "splitType est obligatoire (EQUAL, PERCENTAGE ou EXACT)") SplitType splitType,
         UUID recurringId,
-        UUID occurrenceId) {
+        UUID occurrenceId,
+        /** Debiter le portefeuille du payeur. Absent : false a la creation, inchange a la modification. */
+        Boolean paidFromWallet) {
 }

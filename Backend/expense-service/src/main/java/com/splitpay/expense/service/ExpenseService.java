@@ -1,9 +1,12 @@
 package com.splitpay.expense.service;
 
+import com.splitpay.expense.client.BudgetCheckService;
 import com.splitpay.expense.client.GroupMembershipService;
+import com.splitpay.expense.client.WalletConsentService;
 import com.splitpay.expense.domain.Expense;
 import com.splitpay.expense.domain.ExpenseShare;
 import com.splitpay.expense.domain.ExpenseStatus;
+import com.splitpay.expense.dto.BudgetCheck;
 import com.splitpay.expense.dto.ExpenseRequest;
 import com.splitpay.expense.dto.ExpenseResponse;
 import com.splitpay.expense.dto.ShareRequest;
@@ -36,21 +39,30 @@ import java.util.UUID;
 @Transactional
 public class ExpenseService {
 
+    private static final String ONLY_YOUR_WALLET =
+            "You can only pay from your own wallet: choose yourself as the payer.";
+
     private final ExpenseRepository expenseRepository;
     private final ArchivedGroupRepository archivedGroupRepository;
     private final SplitStrategyFactory strategyFactory;
     private final GroupMembershipService groupMembership;
+    private final BudgetCheckService budgetCheck;
+    private final WalletConsentService walletConsent;
     private final ExpenseEventPublisher events;
 
     public ExpenseService(ExpenseRepository expenseRepository,
                           ArchivedGroupRepository archivedGroupRepository,
                           SplitStrategyFactory strategyFactory,
                           GroupMembershipService groupMembership,
+                          BudgetCheckService budgetCheck,
+                          WalletConsentService walletConsent,
                           ExpenseEventPublisher events) {
         this.expenseRepository = expenseRepository;
         this.archivedGroupRepository = archivedGroupRepository;
         this.strategyFactory = strategyFactory;
         this.groupMembership = groupMembership;
+        this.budgetCheck = budgetCheck;
+        this.walletConsent = walletConsent;
         this.events = events;
     }
 
@@ -62,8 +74,13 @@ public class ExpenseService {
                     + " est archive : impossible d'y creer une nouvelle depense");
         }
         groupMembership.assertMembersBelongToGroup(request.groupId(), List.of(request.payerId()));
+        boolean paidFromWallet = Boolean.TRUE.equals(request.paidFromWallet());
+        if (paidFromWallet) {
+            walletConsent.requireCallerIsPayer(request.payerId(), ONLY_YOUR_WALLET);
+        }
 
         Expense expense = new Expense();
+        expense.setPaidFromWallet(paidFromWallet);
         expense.setGroupId(request.groupId());
         applyFields(expense, request);
         // L'origine recurrente est fixee a la creation, une modification ne la change pas.
@@ -71,9 +88,12 @@ public class ExpenseService {
         expense.setOccurrenceId(request.occurrenceId());
         expense.setStatus(ExpenseStatus.DRAFT);
 
+        // Avant l'enregistrement : le cumul du budget ne contient pas encore cette depense.
+        BudgetCheck check = budgetCheck.check(expense.getGroupId(), expense.getCategory(), expense.getExpenseDate(),
+                expense.getAmount());
         Expense saved = expenseRepository.save(expense);
         events.publishExpenseCreated(saved);
-        return ExpenseMapper.toResponse(saved);
+        return ExpenseMapper.toResponse(saved).withBudgetCheck(check);
     }
 
     @Transactional(readOnly = true)
@@ -122,17 +142,34 @@ public class ExpenseService {
         boolean splitInvalidated = expense.getAmount().compareTo(newAmount) != 0
                 || expense.getSplitType() != request.splitType();
 
+        BigDecimal previousAmount = expense.getAmount();
+        String previousCategory = expense.getCategory();
+        boolean previouslyFromWallet = expense.isPaidFromWallet();
+        boolean paidFromWallet = walletChoice(expense, request, newAmount);
+        LocalDate previousDate = expense.getExpenseDate();
+
         applyFields(expense, request);
+        expense.setPaidFromWallet(paidFromWallet);
         if (splitInvalidated && !expense.getShares().isEmpty()) {
             clearShares(expense);
         }
-        return ExpenseMapper.toResponse(expenseRepository.save(expense));
+        Expense saved = expenseRepository.save(expense);
+        if (previousAmount.compareTo(saved.getAmount()) != 0
+                || !previousCategory.equals(saved.getCategory())
+                || !previousDate.equals(saved.getExpenseDate())
+                // Toujours annonce quand le portefeuille paie : enregistrer a nouveau relance un debit
+                // refuse faute de solde. Le portefeuille vise un montant, il ne debite jamais deux fois.
+                || previouslyFromWallet || paidFromWallet) {
+            events.publishExpenseUpdated(saved, previousAmount, previousCategory, previousDate);
+        }
+        return ExpenseMapper.toResponse(saved);
     }
 
     public void delete(Long id) {
         Expense expense = getExpense(id);
         assertEditable(expense);
         expenseRepository.delete(expense);
+        events.publishExpenseCancelled(expense);
     }
 
     // ------------------------------------------------------------------ repartition
@@ -255,6 +292,24 @@ public class ExpenseService {
     }
 
     // ------------------------------------------------------------------ utilitaires
+
+    /**
+     * Le portefeuille debite est celui du payeur : lui seul peut l'activer, ou changer le montant d'une depense
+     * qu'il paie ainsi. Passer la depense a un autre payeur arrete le debit (le premier est rembourse).
+     */
+    private boolean walletChoice(Expense expense, ExpenseRequest request, BigDecimal newAmount) {
+        boolean samePayer = expense.getPayerId().equals(request.payerId());
+        boolean current = expense.isPaidFromWallet() && samePayer;
+        boolean wanted = request.paidFromWallet() == null ? current : request.paidFromWallet();
+        if (wanted && !current) {
+            walletConsent.requireCallerIsPayer(request.payerId(), ONLY_YOUR_WALLET);
+        } else if (expense.isPaidFromWallet()
+                && (!wanted || expense.getAmount().compareTo(newAmount) != 0)) {
+            walletConsent.requireCallerIsPayer(expense.getPayerId(),
+                    "This expense was paid from a wallet: only its owner can change the payment or the amount.");
+        }
+        return wanted;
+    }
 
     private void applyFields(Expense expense, ExpenseRequest request) {
         expense.setPayerId(request.payerId());

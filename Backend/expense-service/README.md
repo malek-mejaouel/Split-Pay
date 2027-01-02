@@ -86,6 +86,9 @@ user-service absent, en erreur ou trop lent (timeouts 2 s / 3 s) -> **503** avec
 
 Verification active par defaut. Pour tester ce service seul : variable d'environnement `VERIFY_MEMBERS=false`.
 
+**Budget** : a la creation, `GET budget-service /api/budgets/availability` remplit `budgetCheck` dans la reponse.
+Informatif : un depassement ou une panne de budget-service ne bloque jamais la depense.
+
 **Entrants** : Settlement appelle `GET /api/expenses/{id}` ; Recurring appelle `POST /api/expenses`.
 
 ## 5. Communication asynchrone (RabbitMQ)
@@ -96,6 +99,8 @@ Exchange commun de l'equipe `splitpay.events` (**topic**, durable), messages en 
 | Sens | Exchange | Routing key | Evenement |
 |---|---|---|---|
 | publie | `splitpay.events` | `expense.created` | `ExpenseCreatedEvent` (pour Recurring : `recurringId`, `occurrenceId`) |
+| publie | `splitpay.events` | `expense.updated` | `ExpenseUpdatedEvent` : montant, categorie ou date modifies (pour Budget) |
+| publie | `splitpay.events` | `expense.cancelled` | `ExpenseCancelledEvent` : depense supprimee (pour Budget) |
 | publie | `splitpay.events` | `expense.split.confirmed` | `ExpenseSplitConfirmedEvent` (pour Settlement) |
 | consomme | `group.exchange` | `group.archived` | `GroupArchived` (queue `expense.group-archived.queue`) |
 

@@ -22,9 +22,18 @@ public record ExpenseResponse(
         ExpenseStatus status,
         UUID recurringId,
         UUID occurrenceId,
+        boolean paidFromWallet,
         LocalDateTime createdAt,
         LocalDateTime confirmedAt,
         BigDecimal allocatedAmount,
         BigDecimal remainingAmount,
-        List<ShareResponse> shares) {
+        List<ShareResponse> shares,
+        /** Renseigne uniquement a la creation, si un budget du groupe couvre la depense. */
+        BudgetCheck budgetCheck) {
+
+    public ExpenseResponse withBudgetCheck(BudgetCheck check) {
+        return new ExpenseResponse(id, groupId, payerId, title, description, amount, category, expenseDate, splitType,
+                status, recurringId, occurrenceId, paidFromWallet, createdAt, confirmedAt, allocatedAmount, remainingAmount, shares,
+                check);
+    }
 }

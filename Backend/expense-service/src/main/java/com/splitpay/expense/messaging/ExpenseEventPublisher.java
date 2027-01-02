@@ -11,6 +11,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -35,8 +37,22 @@ public class ExpenseEventPublisher {
         ExpenseCreatedEvent event = new ExpenseCreatedEvent(
                 e.getId(), e.getGroupId(), e.getPayerId(), e.getTitle(), e.getAmount(),
                 e.getCategory(), e.getExpenseDate(),
-                e.getRecurringId(), e.getOccurrenceId());
+                e.getRecurringId(), e.getOccurrenceId(), e.isPaidFromWallet());
         sendAfterCommit(RabbitConfig.RK_EXPENSE_CREATED, event);
+    }
+
+    public void publishExpenseUpdated(Expense e, BigDecimal previousAmount, String previousCategory,
+                                      LocalDate previousExpenseDate) {
+        sendAfterCommit(RabbitConfig.RK_EXPENSE_UPDATED, new ExpenseUpdatedEvent(
+                e.getId(), e.getGroupId(), e.getAmount(), e.getCategory(), e.getExpenseDate(),
+                previousAmount, previousCategory, previousExpenseDate,
+                e.getPayerId(), e.getTitle(), e.getRecurringId(), e.isPaidFromWallet()));
+    }
+
+    public void publishExpenseCancelled(Expense e) {
+        sendAfterCommit(RabbitConfig.RK_EXPENSE_CANCELLED, new ExpenseCancelledEvent(
+                e.getId(), e.getGroupId(), e.getAmount(), e.getCategory(), e.getExpenseDate(),
+                e.getTitle()));
     }
 
     public void publishSplitConfirmed(Expense e) {

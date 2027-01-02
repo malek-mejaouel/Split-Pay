@@ -6,7 +6,8 @@ import java.util.UUID;
 
 /**
  * Contenu ({@code data}) de l'evenement publie a la creation d'une depense. Routing key : expense.created.
- * Recurring marque l'echeance {@code occurrenceId} comme creee ; les deux derniers champs sont nuls
+ * Le portefeuille debite {@code payerId} si {@code paidFromWallet}.
+ * Recurring marque l'echeance {@code occurrenceId} comme creee ; {@code recurringId} et {@code occurrenceId} sont nuls
  * pour une depense saisie a la main.
  */
 public record ExpenseCreatedEvent(
@@ -18,5 +19,6 @@ public record ExpenseCreatedEvent(
         String category,
         LocalDate expenseDate,
         UUID recurringId,
-        UUID occurrenceId) {
+        UUID occurrenceId,
+        boolean paidFromWallet) {
 }

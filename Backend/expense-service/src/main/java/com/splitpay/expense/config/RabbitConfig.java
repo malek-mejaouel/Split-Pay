@@ -20,6 +20,8 @@ public class RabbitConfig {
 
     /** Evenements publies par Expense Service sur l'exchange commun {@code splitpay.events}. */
     public static final String RK_EXPENSE_CREATED = "expense.created";
+    public static final String RK_EXPENSE_UPDATED = "expense.updated";
+    public static final String RK_EXPENSE_CANCELLED = "expense.cancelled";
     public static final String RK_EXPENSE_SPLIT_CONFIRMED = "expense.split.confirmed";
 
     /** File d'attente ou Expense Service recoit GroupArchived. */
